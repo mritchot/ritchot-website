@@ -1,5 +1,5 @@
 /** Re-execs this process onto an installed Node that satisfies the engines
- * floor (22.12) when the invoking one predates it.
+ * floor (22.23.4) when the invoking one predates it.
  *
  * Fresh non-interactive shells — coding agents included — resolve whatever
  * Node the machine's default PATH carries, which can sit years behind the
@@ -17,7 +17,7 @@ import { spawnSync } from 'node:child_process';
 import { join, dirname } from 'node:path';
 import { homedir } from 'node:os';
 
-const REQUIRED = [22, 12, 0];
+const REQUIRED = [22, 23, 4];
 
 const parse = (v) => v.replace(/^v/, '').split('.').map(Number);
 
