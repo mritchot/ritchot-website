@@ -58,6 +58,9 @@ export async function ogImage(title: string, meta?: string): Promise<Uint8Array<
       justifyContent: 'space-between',
       width: '100%',
       height: '100%',
+      // satori 0.64 sizes content-box by default; without this the padding
+      // pushes the footer below the 630px card
+      boxSizing: 'border-box',
       backgroundColor: COLORS.ground,
       padding: 72,
     },
