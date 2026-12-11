@@ -4,12 +4,14 @@ import { defineConfig } from 'astro/config';
 import { unified } from '@astrojs/markdown-remark';
 import sitemap from '@astrojs/sitemap';
 import { parse as parseYaml } from 'yaml';
+import rehypeCharts from './src/lib/rehype-charts';
 import rehypeCodeClasses from './src/lib/rehype-code-classes';
 import rehypeExternalLinks from './src/lib/rehype-external-links';
 import rehypeFigures from './src/lib/rehype-figures';
 import rehypeImgDims from './src/lib/rehype-img-dims';
 import rehypeSidenotes from './src/lib/rehype-sidenotes';
 import rehypeShy from './src/lib/rehype-shy';
+import rehypeTables from './src/lib/rehype-tables';
 
 // --- sitemap lastmod -------------------------------------------------------
 // Google treats lastmod as a recrawl hint and discounts it site-wide once it
@@ -94,14 +96,17 @@ export default defineConfig({
     // definitions inherit target/rel; then figures (structure), code classes,
     // and sidenotes; rehypeShy runs last so the sidenote copies exist (and are
     // skipped) before soft hyphens are baked into the remaining prose text.
+    // rehypeCharts runs after it, so chart labels carry no soft hyphens.
     processor: unified({
       rehypePlugins: [
         rehypeExternalLinks,
         rehypeFigures,
         rehypeImgDims,
         rehypeCodeClasses,
+        rehypeTables,
         rehypeSidenotes,
         rehypeShy,
+        rehypeCharts,
       ],
     }),
   },
