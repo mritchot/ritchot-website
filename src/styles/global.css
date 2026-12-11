@@ -213,9 +213,62 @@ pre.code-block code {
   }
 }
 
+/* phones: a table reflows to fit its content. Each row stacks under its
+   first cell, one "label … value" line per remaining cell; the labels come
+   from rehype-tables' data-label, and its ARIA roles keep the table
+   semantics that display:block removes. The header row stays for screen
+   readers only. */
 @media (max-width: 460px) {
-  .prose :is(th, td) {
-    padding-inline: 0.35em;
+  .prose :is(table, thead, tbody, tr, th, td) {
+    display: block;
+  }
+
+  .prose thead {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .prose tbody {
+    border-block-start: 1px solid var(--ink-soft);
+  }
+
+  .prose tr {
+    padding-block: 0.55em;
+    border-block-end: 1px solid var(--line);
+  }
+
+  /* flow-root: a label that wraps to two lines stays inside its own cell */
+  .prose td {
+    display: flow-root;
+    padding: 0.1em 0;
+    border: 0;
+    text-align: end;
+  }
+
+  .prose td::before {
+    /* the second form keeps the label out of the accessibility tree where
+       supported; older browsers drop it and keep the first */
+    content: attr(data-label);
+    content: attr(data-label) / '';
+    float: inline-start;
+    max-inline-size: 70%;
+    margin-inline-end: 1em;
+    text-align: start;
+    color: var(--ink-soft);
+  }
+
+  .prose td:first-child {
+    text-align: start;
+    font-weight: 600;
+    padding-block-end: 0.25em;
+  }
+
+  .prose td:first-child::before {
+    content: none;
   }
 }
 
@@ -230,6 +283,7 @@ pre.code-block code {
   hyphens: none;
   -webkit-hyphens: none;
   --chart-row: 1.55rem;
+  container: chart / inline-size;
 }
 
 .chart-title {
@@ -336,9 +390,9 @@ pre.code-block code {
   stroke-width: 1.5px;
 }
 
-/* phones: smaller type and a narrower plot floor keep all four columns
-   inside a ~330px measure */
-@media (max-width: 460px) {
+/* narrow charts: sized by the chart's own width (container queries), so
+   type, gaps and the plot floor step down until all four columns fit */
+@container chart (max-width: 420px) {
   .chart-body {
     grid-template-columns: auto minmax(3.5rem, 1fr) auto auto;
     column-gap: 0.5rem;
@@ -347,6 +401,19 @@ pre.code-block code {
 
   .chart-values {
     font-size: 0.8em;
+  }
+}
+
+@container chart (max-width: 300px) {
+  .chart-body {
+    grid-template-columns: auto minmax(2.5rem, 1fr) auto auto;
+    column-gap: 0.35rem;
+    font-size: 0.66rem;
+  }
+
+  .chart-subtitle,
+  .chart-legend {
+    font-size: 0.72rem;
   }
 }
 

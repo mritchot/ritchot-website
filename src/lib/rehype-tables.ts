@@ -1,9 +1,15 @@
 /**
- * Rehype plugin: mark numeric table columns. A column whose body cells all
- * read as figures ($83, +17%, -29%, 1,280) gets class `num` on every cell,
- * header included, so the stylesheet can right-align it. Markdown tables
- * carry no alignment unless the author writes `---:`; this keeps figures
- * lined up without asking for that in the source.
+ * Rehype plugin: prepare markdown tables for the stylesheet.
+ *
+ * - Numeric columns: a column whose body cells all read as figures ($83,
+ *   +17%, -29%, 1,280) gets class `num` on every cell, header included, so
+ *   the stylesheet can right-align it. Markdown tables carry no alignment
+ *   unless the author writes `---:`; this keeps figures lined up without
+ *   asking for that in the source.
+ * - Phone layout: each body cell carries its column header as `data-label`,
+ *   so on narrow screens CSS can stack every row into label/value lines.
+ *   Explicit ARIA roles keep the table semantics that some browsers drop
+ *   once table elements stop displaying as a table.
  */
 import type { Element, ElementContent, Root, RootContent } from 'hast';
 
@@ -47,12 +53,41 @@ function markNumeric(table: Element): void {
   }
 }
 
+const ROLES: Record<string, string> = {
+  table: 'table',
+  thead: 'rowgroup',
+  tbody: 'rowgroup',
+  tr: 'row',
+  th: 'columnheader',
+  td: 'cell',
+};
+
+function labelCells(table: Element): void {
+  const head = rowsIn(table, 'thead')[0];
+  const labels = head ? cellsOf(head).map((c) => c.children.map(textOf).join('').trim()) : [];
+  for (const row of rowsIn(table, 'tbody')) {
+    cellsOf(row).forEach((cell, i) => {
+      const label = labels[i];
+      if (label) cell.properties.dataLabel = label;
+    });
+  }
+  const assign = (el: Element): void => {
+    const role = ROLES[el.tagName];
+    if (role) el.properties.role = role;
+    for (const c of el.children) if (isElement(c)) assign(c);
+  };
+  assign(table);
+}
+
 export default function rehypeTables() {
   return (tree: Root): void => {
     const walk = (node: Parent): void => {
       for (const child of node.children as RootContent[]) {
         if (!isElement(child)) continue;
-        if (child.tagName === 'table') markNumeric(child);
+        if (child.tagName === 'table') {
+          markNumeric(child);
+          labelCells(child);
+        }
         else walk(child);
       }
     };
