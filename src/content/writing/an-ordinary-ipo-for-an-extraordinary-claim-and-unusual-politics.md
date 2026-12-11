@@ -1,6 +1,6 @@
 ---
 title: "an ordinary IPO for an extraordinary claim, and “unusual” politics"
-date: 2026-12-14
+date: 2026-12-15
 type: essay
 summary: "Anthropic's record IPO had an average first day and an ordinary first few weeks. The politics around it, from Jensen Huang's ouster to the fight over open-weight models, were not ordinary at all."
 ---
