@@ -1,5 +1,5 @@
 ---
-title: "an ordinary IPO for an extraordinary claim, and unusual politics"
+title: "an ordinary IPO for an extraordinary claim, and “unusual” politics"
 date: 2026-12-14
 type: essay
 summary: "Anthropic's record IPO had an average first day and an ordinary first few weeks. The politics around it, from Jensen Huang's ouster to the fight over open-weight models, were not ordinary at all."
@@ -97,9 +97,9 @@ People who build software have pushed back on all of this. John Carmack wrote th
 
 On chips to China and on open weights, Anthropic's position in Washington points the same way as its commercial interest. Amodei defends both on safety grounds, and some of those arguments are serious. But when the safety case and the business case keep agreeing, nobody outside the company can tell which one is doing the work. A testing and registration regime shaped by the market leader adds fixed costs that Anthropic already carries and that smaller labs and open-weight developers may not be able to. That is how regulatory capture usually works, with or without bad faith. The TRACE Act goes further: identity checks to download a file of published numbers treat open models like controlled goods, and a threshold that Commerce sets for itself can reach American models as easily as Chinese ones. As far as the record shows, Anthropic didn't write that bill. But the political money it funds backed the congressman who did, and I can't find any objection from the company.
 
-## An ordinary IPO, unusual politics
+## An ordinary IPO, "unusual" politics
 
-So this was an ordinary IPO surrounded by unusual politics, for a technology that, if its builders are right, is not ordinary at all, and almost a month of trading hasn't changed that. The stock has done what big new listings usually do.
+So this was an ordinary IPO surrounded by "unusual" politics, for a technology that, if its builders are right, is not ordinary at all, and almost a month of trading hasn't changed that. The stock has done what big new listings usually do.
 
 What's "unusual" is the politics. A public company now argues in Washington over rules that would shape its own competition, and the super PAC it funds backed the congressman who wants identity checks on the open models that undercut its prices.
 
