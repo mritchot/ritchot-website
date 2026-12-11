@@ -1,12 +1,6 @@
 ---
 title: "JP-Startpage"
 period: "2026"
-stack:
-  - HTML
-  - Vanilla JavaScript
-  - Manifest V3
-  - IndexedDB
-  - Open-Meteo API
 links:
   live: "https://mritchot.github.io/jp-startpage/"
   repo: "https://github.com/mritchot/jp-startpage"

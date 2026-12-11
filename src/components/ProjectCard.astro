@@ -8,7 +8,7 @@ interface Props {
 }
 
 const { project, compact = false } = Astro.props;
-const { title, summary, period, stack } = project.data;
+const { title, summary, period } = project.data;
 ---
 
 <article class:list={['card', { compact }]}>
@@ -17,7 +17,6 @@ const { title, summary, period, stack } = project.data;
     <a href={urlOf(project)}>{title}</a>
   </h3>
   <p class="summary">{summary}</p>
-  <p class="stack">{stack.join(' · ')}</p>
 </article>
 
 <style>
@@ -59,12 +58,6 @@ const { title, summary, period, stack } = project.data;
     text-wrap: pretty;
   }
 
-  .stack {
-    font-family: var(--font-mono);
-    font-size: var(--text--1);
-    color: var(--ink-soft);
-    margin-block-start: 0.8rem;
-  }
 
   .compact {
     border: none;
@@ -78,9 +71,5 @@ const { title, summary, period, stack } = project.data;
   .compact .summary {
     font-size: var(--text--1);
     line-height: 1.55;
-  }
-
-  .compact .stack {
-    font-size: 0.7rem;
   }
 </style>
