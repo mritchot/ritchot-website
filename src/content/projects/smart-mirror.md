@@ -1,12 +1,6 @@
 ---
 title: "Smart Mirror"
 period: "2026"
-stack:
-  - Kotlin
-  - Jetpack Compose
-  - Android 11
-  - iCal
-  - Open-Meteo API
 links:
   repo: "https://github.com/mritchot/vercon-smart-mirror"
 weight: 3

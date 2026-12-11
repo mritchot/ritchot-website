@@ -19,7 +19,6 @@ const projects = defineCollection({
   schema: z.object({
     title: z.string(),
     period: z.string(),
-    stack: z.array(z.string()),
     links: z.object({
       live: z.url().optional(),
       repo: z.url().optional(),
