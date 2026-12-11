@@ -1,0 +1,88 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { toHtml } from 'hast-util-to-html';
+import rehypeCharts, { pct } from '../src/lib/rehype-charts.ts';
+import rehypeTables from '../src/lib/rehype-tables.ts';
+
+const el = (tagName, properties = {}, children = []) => ({ type: 'element', tagName, properties, children });
+const txt = (value) => ({ type: 'text', value });
+const img = (name, alt = 'A chart') => el('img', { src: `/images/writing/${name}.png`, alt });
+
+const dir = mkdtempSync(join(tmpdir(), 'charts-'));
+writeFileSync(
+  join(dir, 'gains.json'),
+  JSON.stringify({
+    title: 'Gains',
+    subtitle: 'First day',
+    domain: [-10, 100],
+    series: { bar: 'Close', tick: 'Open' },
+    rows: [
+      { label: 'A (2020)', bar: 50, tick: 60 },
+      { label: 'B (2021)', bar: -5, tick: -2, highlight: true },
+    ],
+    references: [{ value: 19, label: 'Average: 19.0%' }],
+  }),
+);
+
+const run = (tree) => {
+  rehypeCharts({ dir })(tree);
+  return toHtml(tree);
+};
+
+test('pct: signed, one decimal', () => {
+  assert.equal(pct(17.1), '+17.1%');
+  assert.equal(pct(-7.6), '-7.6%');
+  assert.equal(pct(0), '0.0%');
+});
+
+test('an image-only paragraph with a spec becomes a chart figure carrying its fallback', () => {
+  const html = run({ type: 'root', children: [el('p', {}, [img('gains', 'Bar "chart"')])] });
+  assert.match(html, /^<figure class="chart" role="img" aria-label="Bar &#x22;chart&#x22;"/);
+  assert.ok(html.includes('data-fallback-src="/images/writing/gains.png"'));
+  assert.ok(!html.includes('<img'));
+  assert.ok(html.includes('viewBox="0 0 110 20"'));
+  assert.ok(html.includes('class="chart-zero" x1="10"'));
+  // the negative bar runs from its value to zero
+  assert.ok(html.includes('class="chart-bar is-highlight" x="5" y="12.5" width="5"'));
+  assert.ok(html.includes('+60.0%') && html.includes('-5.0%'));
+});
+
+test('a captioned figure keeps its caption', () => {
+  const html = run({
+    type: 'root',
+    children: [el('figure', {}, [img('gains'), el('figcaption', {}, [txt('Source: X')])])],
+  });
+  assert.ok(html.startsWith('<figure class="chart"'));
+  assert.ok(html.includes('<figcaption>Source: X</figcaption></figure>'));
+});
+
+test('images without a spec, or not alone in their paragraph, are untouched', () => {
+  const none = { type: 'root', children: [el('p', {}, [img('photo')])] };
+  assert.equal(run(none), '<p><img src="/images/writing/photo.png" alt="A chart"></p>');
+  const inline = { type: 'root', children: [el('p', {}, [txt('See '), img('gains')])] };
+  assert.ok(!run(inline).includes('chart-'));
+});
+
+test('a spec with a value outside its domain fails the build', () => {
+  writeFileSync(
+    join(dir, 'bad.json'),
+    JSON.stringify({ title: 't', subtitle: 's', domain: [0, 10], series: { bar: 'b', tick: 't' }, rows: [{ label: 'x', bar: 11, tick: 1 }] }),
+  );
+  assert.throws(() => run({ type: 'root', children: [el('p', {}, [img('bad')])] }), /outside the domain/);
+});
+
+test('rehype-tables marks a column numeric only when every body cell is a figure', () => {
+  const row = (tag, cells) => el('tr', {}, cells.map((c) => el(tag, {}, [txt(c)])));
+  const table = el('table', {}, [
+    el('thead', {}, [row('th', ['IPO', 'Price', 'Gain', 'Below?'])]),
+    el('tbody', {}, [row('td', ['Google, 2004', '$85', '+18%', 'No']), row('td', ['Facebook', '$38', '-29%', 'Yes, day 2'])]),
+  ]);
+  const tree = { type: 'root', children: [table] };
+  rehypeTables()(tree);
+  const html = toHtml(tree);
+  assert.equal(html.match(/class="num"/g).length, 6);
+  assert.ok(html.includes('<th>IPO</th>') && html.includes('<th>Below?</th>'));
+});

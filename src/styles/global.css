@@ -169,6 +169,210 @@ pre.code-block code {
   text-wrap: pretty;
 }
 
+/* tables: start-aligned inside justified prose, hairline rules, figures
+   right-aligned (rehype-tables marks numeric columns .num). rehype-shy
+   skips tables, so cells carry no soft hyphens. */
+.prose table {
+  inline-size: 100%;
+  border-collapse: collapse;
+  font-size: var(--text--1);
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+  margin-block: 1.6em;
+}
+
+.prose :is(th, td) {
+  text-align: start;
+  vertical-align: top;
+  padding: 0.5em 0.6em;
+  border-block-end: 1px solid var(--line);
+}
+
+.prose th {
+  font-weight: 600;
+  vertical-align: bottom;
+  border-block-end-color: var(--ink-soft);
+}
+
+.prose :is(th, td):first-child {
+  padding-inline-start: 0;
+}
+
+.prose :is(th, td):last-child {
+  padding-inline-end: 0;
+}
+
+.prose :is(th, td).num {
+  text-align: end;
+}
+
+/* body cells stay on one line where the measure allows; headers wrap */
+@media (min-width: 461px) {
+  .prose td {
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 460px) {
+  .prose :is(th, td) {
+    padding-inline: 0.35em;
+  }
+}
+
+/* charts (rehype-charts): HTML labels and figures around one stretched SVG
+   plot. Each row is --chart-row tall in every column, so the plot's
+   viewBox rows line up with the label rows. Colours come from the tokens,
+   so the chart follows both modes. */
+.prose figure.chart {
+  inline-size: 100%;
+  margin-block: 2em;
+  text-align: start;
+  hyphens: none;
+  -webkit-hyphens: none;
+  --chart-row: 1.55rem;
+}
+
+.chart-title {
+  font-weight: 600;
+  line-height: var(--leading-tight);
+}
+
+.chart-subtitle {
+  font-size: var(--text--1);
+  color: var(--ink-soft);
+  line-height: 1.45;
+  margin-block: 0.25em 0.9em;
+}
+
+.chart-body {
+  display: grid;
+  grid-template-columns: auto minmax(5rem, 1fr) auto auto;
+  column-gap: 0.75rem;
+  font-size: var(--text--1);
+}
+
+.chart-col,
+.chart-plotcol {
+  display: flex;
+  flex-direction: column;
+}
+
+.chart-col > span,
+.chart-colhead {
+  block-size: var(--chart-row);
+  line-height: var(--chart-row);
+  white-space: nowrap;
+}
+
+.chart-colhead {
+  color: var(--ink-soft);
+}
+
+.chart-values {
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-soft);
+}
+
+.chart-values .chart-colhead {
+  font-family: var(--font-serif);
+}
+
+.chart-body .is-highlight {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.chart-plot {
+  position: relative;
+  flex: 1;
+}
+
+.chart-plot svg {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  overflow: visible;
+}
+
+.chart-bar {
+  fill: var(--ink-soft);
+  fill-opacity: 0.4;
+}
+
+.chart-bar.is-highlight {
+  fill: var(--ai);
+  fill-opacity: 1;
+}
+
+.chart-tick {
+  stroke: var(--ink);
+  stroke-width: 2px;
+  vector-effect: non-scaling-stroke;
+}
+
+.chart-zero {
+  stroke: var(--ink-faint);
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+}
+
+.chart-ref {
+  stroke: var(--ink-soft);
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+}
+
+.chart-ref-1 {
+  stroke-dasharray: 4 3;
+}
+
+.chart-ref-2 {
+  stroke-dasharray: 1 3;
+  stroke-linecap: round;
+  stroke-width: 1.5px;
+}
+
+/* phones: smaller type and a narrower plot floor keep all four columns
+   inside a ~330px measure */
+@media (max-width: 460px) {
+  .chart-body {
+    grid-template-columns: auto minmax(3.5rem, 1fr) auto auto;
+    column-gap: 0.5rem;
+    font-size: 0.72rem;
+  }
+
+  .chart-values {
+    font-size: 0.8em;
+  }
+}
+
+.chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35em 1.25em;
+  margin-block-start: 0.9em;
+  font-size: var(--text--1);
+  color: var(--ink-soft);
+  line-height: 1.45;
+}
+
+.chart-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45em;
+}
+
+.chart-swatch {
+  inline-size: 1em;
+  block-size: 0.9em;
+  flex: none;
+  overflow: visible;
+}
+
 .prose sup a[data-footnote-ref] {
   text-decoration: none;
   padding-inline: 0.1em;
