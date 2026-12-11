@@ -12,7 +12,7 @@ This average performance could be seen as a massive underperformance considering
 
 ## We have been here before, sort of
 
-If we look at three other IPOs that represented a large technology shift, we can start to get a sense of how Anthropic stacks up against other times when everyone agreed that the technology mattered but there were still a lot of questions about who was going to actually capture the value.[^1]
+If we look at three other IPOs that represented a large technology shift, we can maybe get a sense of how Anthropic stacks up against other times when everyone agreed that the technology mattered but there were still a lot of questions about who was going to actually capture the value.[^1]
 
 | IPO | IPO price | First-day close | Day-one gain | Market cap at first-day close ($ billion) |
 | --- | --- | --- | --- | --- |
