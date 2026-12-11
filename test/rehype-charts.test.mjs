@@ -84,5 +84,24 @@ test('rehype-tables marks a column numeric only when every body cell is a figure
   rehypeTables()(tree);
   const html = toHtml(tree);
   assert.equal(html.match(/class="num"/g).length, 6);
-  assert.ok(html.includes('<th>IPO</th>') && html.includes('<th>Below?</th>'));
+  assert.ok(html.includes('<th role="columnheader">IPO</th>'));
+  assert.ok(html.includes('<th role="columnheader">Below?</th>'));
+});
+
+test('rehype-tables labels body cells with their header and sets table roles', () => {
+  const row = (tag, cells) => el('tr', {}, cells.map((c) => el(tag, {}, [txt(c)])));
+  const tree = {
+    type: 'root',
+    children: [
+      el('table', {}, [
+        el('thead', {}, [row('th', ['IPO', 'Day-one gain'])]),
+        el('tbody', {}, [row('td', ['Google, 2004', '+18%'])]),
+      ]),
+    ],
+  };
+  rehypeTables()(tree);
+  const html = toHtml(tree);
+  assert.ok(html.startsWith('<table role="table"><thead role="rowgroup"><tr role="row">'));
+  assert.ok(html.includes('<td data-label="IPO" role="cell">Google, 2004</td>'));
+  assert.ok(html.includes('<td class="num" data-label="Day-one gain" role="cell">+18%</td>'));
 });
