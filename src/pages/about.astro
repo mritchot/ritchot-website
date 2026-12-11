@@ -23,14 +23,15 @@ const personLd = {
   <article class="about prose">
     <h1>About</h1>
     <p>
-      I'm Mike — I lift, love music, and play with tech. I left my home of
+      I'm Mike. I lift, love music, and play with tech. I left my home of
       Canada over a decade ago to see more of the world, and have spent the
       years since teaching and building learning programs across four
-      countries.
+      countries and now work as an AI Lead and I am the creator
+      of <a class="sv" href="https://scholaval.com/" aria-label="ScholaVal" target="_blank" rel="noopener noreferrer">Schola<span class="dot">·</span>Val</a>.
     </p>
     <p>
       This site is a glimpse into my writing, work, and self.
-      The <a href="/writing/">writing</a> is occasional and long-form — life,
+      The <a href="/writing/">writing</a> is occasional and long-form covering life,
       learning, research, and technology.
       The <a href="/projects/">projects</a> are snippets of shipped work.
       The views here are my own.
@@ -45,13 +46,25 @@ const personLd = {
         rel="noopener noreferrer"
       >LinkedIn</a>, and <a href="https://x.com/MichaelRitchot" target="_blank" rel="noopener noreferrer">X</a>. If
       you'd rather subscribe than remember to come back, see how
-      to <a href="/subscribe/">subscribe</a> through <a href="/feed.xml">RSS</a> or <a href="/atom.xml">Atom</a>
-      feeds.
+      to <a href="/subscribe/">subscribe</a> through <a href="/feed.xml">RSS</a> or <a href="/atom.xml">Atom</a> feeds.
     </p>
   </article>
 </Base>
 
 <style>
+  /* ScholaVal named in its wordmark: mono capitals, indigo interpunct */
+  .sv {
+    font-family: var(--font-mono);
+    font-size: 0.88em;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  .sv .dot {
+    color: var(--ai);
+  }
+
   .about {
     max-width: var(--measure);
   }
