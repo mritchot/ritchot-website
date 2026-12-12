@@ -110,9 +110,9 @@ platform support, script error — leaves a fully working typographic page.
    `Intl.Segmenter`; skips silently otherwise — the CSS baseline
    (justify + baked soft hyphens) is a permanent, acceptable state.
 3. **`hit`** (every page): the analytics beacon. After the reader's first
-   scroll, tap, key press, or pointer movement, it posts the page path and
-   the referring page to `/hit`. Browsers that report automation send
-   nothing. About 400 bytes, loaded as a module; the page never waits on it.
+   wheel turn, tap, key press, or pointer movement, it posts the page path
+   and the referring page to `/hit`. Scroll events, events a script
+   dispatches, and browsers that report automation send nothing. About 400 bytes, loaded as a module; the page never waits on it.
    The course at `/courses/ai-literacy/` sends the same report from its own
    app, once for each route a reader interacts with.
 

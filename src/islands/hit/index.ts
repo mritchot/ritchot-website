@@ -1,13 +1,17 @@
 /** Reports this page view to the edge collector once a person interacts
- *  with the page: the first scroll, tap, key press, or pointer movement.
+ *  with the page: the first wheel turn, tap, key press, or pointer movement.
+ *  Scroll events are not used, because a script or a reload that restores
+ *  the scroll position fires them with nobody there. Events a script
+ *  dispatches are ignored for the same reason.
  *  Browsers driven by automation declare navigator.webdriver and are
  *  skipped. Sends the path and the external referrer, nothing else; sets no
  *  cookie and stores nothing. */
-const EVENTS = ['pointermove', 'pointerdown', 'scroll', 'keydown', 'touchstart'] as const;
+const EVENTS = ['pointermove', 'pointerdown', 'wheel', 'keydown', 'touchstart'] as const;
 
 export default function hit(): void {
   if (navigator.webdriver) return;
-  const send = (): void => {
+  const send = (event: Event): void => {
+    if (!event.isTrusted) return;
     for (const e of EVENTS) removeEventListener(e, send, true);
     const body = new URLSearchParams({ p: location.pathname, r: document.referrer });
     if (!navigator.sendBeacon?.('/hit', body)) {
