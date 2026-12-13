@@ -18,6 +18,10 @@
  * legend. The SVG has no viewBox: positions are percentages, so circles and
  * text keep their shape at any width.
  *
+ * The figure also carries a narrow form that CSS swaps in on phones: one
+ * ranked bar per row for the `to` value alone, with each reference average
+ * as an outlined row in the ranking.
+ *
  * Runs after rehypeShy so the chart text carries no soft hyphens.
  */
 import { existsSync, readFileSync } from 'node:fs';
@@ -41,6 +45,7 @@ interface ChartLine {
 interface ChartSpec {
   title: string;
   subtitle: string;
+  narrowSubtitle: string;
   domain: [number, number];
   series: { from: string; to: string };
   axis: ChartLine[];
@@ -73,7 +78,9 @@ function validate(raw: unknown, file: string): ChartSpec {
   };
   if (typeof raw !== 'object' || raw === null) return fail('not an object');
   const s = raw as Record<string, unknown>;
-  if (!isStr(s.title) || !isStr(s.subtitle)) fail('title and subtitle are required');
+  if (!isStr(s.title) || !isStr(s.subtitle) || !isStr(s.narrowSubtitle)) {
+    fail('title, subtitle and narrowSubtitle are required');
+  }
   const d = s.domain;
   if (!Array.isArray(d) || d.length !== 2 || !isNum(d[0]) || !isNum(d[1]) || d[0] >= d[1]) {
     fail('domain must be [min, max]');
@@ -183,6 +190,47 @@ function legend(spec: ChartSpec): Element {
   ]);
 }
 
+/** The phone form: rows and averages in one ranking, highest first. */
+function narrow(spec: ChartSpec): Element {
+  const bars = [
+    ...spec.rows.map((r) => ({ label: r.label, value: r.to, cls: r.highlight ? ['is-highlight'] : [] })),
+    ...spec.references.map((r) => ({ label: `${r.label} average`, value: r.value, cls: ['is-average'] })),
+  ].sort((a, b) => b.value - a.value);
+  const lo = Math.min(0, ...bars.map((b) => b.value));
+  const span = Math.max(0, ...bars.map((b) => b.value)) - lo;
+  const zero = share(-lo, span);
+  return h('div', { className: ['chart-narrow'] }, [
+    ...bars.map((b) =>
+      h('div', { className: ['chart-rank', ...b.cls] }, [
+        h('span', {}, [text(b.label)]),
+        h('svg', { ariaHidden: 'true', focusable: 'false' }, [
+          h('rect', {
+            className: ['chart-bar'],
+            x: share(Math.min(0, b.value) - lo, span),
+            y: '25%',
+            width: share(Math.abs(b.value), span),
+            height: '50%',
+          }),
+          h('line', { className: ['chart-grid', 'chart-zero'], x1: zero, x2: zero, y1: '-2%', y2: '102%' }),
+        ]),
+        h('span', { className: ['chart-rankvalue'] }, [text(pct(b.value))]),
+      ]),
+    ),
+    ...(spec.references.length > 0
+      ? [
+          h('div', { className: ['chart-legend'] }, [
+            h('span', { className: ['chart-key', 'is-average'] }, [
+              h('svg', { className: ['chart-swatch'], ariaHidden: 'true', focusable: 'false' }, [
+                h('rect', { className: ['chart-bar'], x: '0', y: '20%', width: '100%', height: '60%' }),
+              ]),
+              text(spec.referenceKey),
+            ]),
+          ]),
+        ]
+      : []),
+  ]);
+}
+
 export function chartFigure(spec: ChartSpec, img: Element, caption?: Element): Element {
   const src = String(img.properties.src);
   const alt = typeof img.properties.alt === 'string' ? img.properties.alt : '';
@@ -192,15 +240,19 @@ export function chartFigure(spec: ChartSpec, img: Element, caption?: Element): E
     { className: ['chart'], role: 'img', ariaLabel: alt, dataFallbackSrc: src, dataFallbackAlt: alt },
     [
       h('div', { className: ['chart-title'] }, [text(spec.title)]),
-      h('div', { className: ['chart-subtitle'] }, [text(spec.subtitle)]),
-      h('div', { className: ['chart-body'] }, [
-        column('chart-band', '', rows.map((r) => ({ value: '', highlight: r.highlight }))),
-        column('chart-labels', '', rows.map((r) => ({ value: r.label, highlight: r.highlight }))),
-        h('div', { className: ['chart-plotcol'] }, [h('span', { className: ['chart-colhead'] }), plot(spec)]),
-        column('chart-values chart-values-from', spec.series.from, rows.map((r) => ({ value: pct(r.from), highlight: r.highlight }))),
-        column('chart-values chart-values-to', spec.series.to, rows.map((r) => ({ value: pct(r.to), highlight: r.highlight }))),
+      h('div', { className: ['chart-wide'] }, [
+        h('div', { className: ['chart-subtitle'] }, [text(spec.subtitle)]),
+        h('div', { className: ['chart-body'] }, [
+          column('chart-band', '', rows.map((r) => ({ value: '', highlight: r.highlight }))),
+          column('chart-labels', '', rows.map((r) => ({ value: r.label, highlight: r.highlight }))),
+          h('div', { className: ['chart-plotcol'] }, [h('span', { className: ['chart-colhead'] }), plot(spec)]),
+          column('chart-values chart-values-from', spec.series.from, rows.map((r) => ({ value: pct(r.from), highlight: r.highlight }))),
+          column('chart-values chart-values-to', spec.series.to, rows.map((r) => ({ value: pct(r.to), highlight: r.highlight }))),
+        ]),
+        legend(spec),
       ]),
-      legend(spec),
+      h('div', { className: ['chart-subtitle', 'chart-narrow'] }, [text(spec.narrowSubtitle)]),
+      narrow(spec),
       ...(caption ? [caption] : []),
     ],
   );

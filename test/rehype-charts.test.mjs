@@ -16,7 +16,8 @@ writeFileSync(
   join(dir, 'gains.json'),
   JSON.stringify({
     title: 'Gains',
-    subtitle: 'First day',
+    subtitle: 'Open and close',
+    narrowSubtitle: 'Close',
     domain: [-10, 100],
     series: { from: 'Open', to: 'Close' },
     axis: [{ value: 0, label: 'IPO price' }],
@@ -54,6 +55,14 @@ test('an image-only paragraph with a spec becomes a chart figure carrying its fa
   assert.ok(html.includes('+60.0%') && html.includes('-5.0%'));
 });
 
+test('the narrow form ranks rows and averages together by their closing value', () => {
+  const html = run({ type: 'root', children: [el('p', {}, [img('gains')])] });
+  const ranks = [...html.matchAll(/class="chart-rank[^"]*"><span>([^<]*)/g)].map((m) => m[1]);
+  assert.deepEqual(ranks, ['A (2020)', '1980–2025 average', 'B (2021)']);
+  // domain runs -5 to 50: the negative bar ends at zero
+  assert.ok(html.includes('class="chart-bar" x="0%" y="25%" width="9.091%"'));
+});
+
 test('a captioned figure keeps its caption', () => {
   const html = run({
     type: 'root',
@@ -73,7 +82,7 @@ test('images without a spec, or not alone in their paragraph, are untouched', ()
 test('a spec with a value outside its domain fails the build', () => {
   writeFileSync(
     join(dir, 'bad.json'),
-    JSON.stringify({ title: 't', subtitle: 's', domain: [0, 10], series: { from: 'f', to: 't' }, rows: [{ label: 'x', from: 1, to: 11 }] }),
+    JSON.stringify({ title: 't', subtitle: 's', narrowSubtitle: 'n', domain: [0, 10], series: { from: 'f', to: 't' }, rows: [{ label: 'x', from: 1, to: 11 }] }),
   );
   assert.throws(() => run({ type: 'root', children: [el('p', {}, [img('bad')])] }), /outside the domain/);
 });
