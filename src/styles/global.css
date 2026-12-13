@@ -440,60 +440,68 @@ pre.code-block code {
   fill: var(--ai);
 }
 
-/* narrow charts (container query): the plot takes the full width and each
-   row stacks its label and figures above its marks. The text sits on its own
-   ground so the plot's vertical lines pass behind it. */
-@container chart (max-width: 640px) {
-  .chart-body {
-    --chart-row: 2.35rem;
-    --chart-text: 1.25rem;
-    grid-template-columns: minmax(0, 1fr) auto auto;
-    column-gap: 0.6rem;
-    font-size: 0.75rem;
-    margin-block-end: 2.5rem;
+/* narrow charts (container query): the dot plot gives way to a ranked list
+   of bars, one value per row */
+.chart-narrow {
+  display: none;
+}
+
+@container chart (max-width: 600px) {
+  .chart-wide {
+    display: none;
   }
 
-  .chart-plotcol {
-    grid-column: 1 / -1;
+  .chart-narrow {
+    display: block;
   }
+}
 
-  .chart-labels,
-  .chart-values {
-    z-index: 1;
-  }
+.chart-rank {
+  display: grid;
+  grid-template-columns: 8.6em minmax(0, 1fr) 3.8em;
+  column-gap: 0.5em;
+  font-size: 0.78rem;
+  line-height: 1.6rem;
+  white-space: nowrap;
+}
 
-  .chart-values-from {
-    grid-column: 2;
-  }
+.chart-rank svg {
+  inline-size: 100%;
+  block-size: 1.6rem;
+  overflow: visible;
+}
 
-  .chart-values-to {
-    grid-column: 3;
-  }
+.chart-rankvalue {
+  font-style: normal;
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
 
-  :is(.chart-labels, .chart-values) > span:not(.chart-colhead) {
-    align-self: flex-start;
-    block-size: var(--chart-text);
-    line-height: var(--chart-text);
-    margin-block-end: calc(var(--chart-row) - var(--chart-text));
-    background: var(--ground);
-  }
+.chart-rank.is-highlight {
+  font-weight: 600;
+  background: var(--surface);
+  margin-inline: -0.5rem;
+  padding-inline: 0.5rem;
+}
 
-  .chart-values > span:not(.chart-colhead) {
-    align-self: flex-end;
-  }
+.chart-rank.is-average {
+  font-style: italic;
+}
 
-  :is(.chart-labels, .chart-values) > span.is-highlight {
-    background: var(--surface);
-  }
+.chart-bar {
+  fill: var(--ink-faint);
+}
 
-  /* the marks sit in the lower half of each row */
-  .chart-plot svg {
-    inset-block: 0.5rem -0.5rem;
-  }
+.is-highlight .chart-bar {
+  fill: var(--ai);
+}
 
-  .chart-reflabel {
-    transform: translateY(-0.5rem);
-  }
+.is-average .chart-bar {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.5px;
 }
 
 .chart-legend {

@@ -1,6 +1,7 @@
 {
   "title": "Anthropic’s first-day gain sits just under the long-run average",
   "subtitle": "Gain over IPO price at the open and the close of the first day, major tech IPOs since 1995",
+  "narrowSubtitle": "Gain over IPO price at the first-day close, major tech IPOs since 1995",
   "domain": [-10, 160],
   "series": { "from": "Open", "to": "Close" },
   "axis": [
