@@ -11,8 +11,12 @@
  * and alt ride along as data attributes for feedHtml, which puts the image
  * back for feed readers.
  *
- * Chart shape: one horizontal bar and one tick per row, optional vertical
- * reference lines, a zero line when the domain crosses zero.
+ * Chart shape: a dumbbell per row, an open ring at `from` joined to a filled
+ * dot at `to`. The ring is wider than the dot, so a row whose two values
+ * nearly meet still shows both marks. Axis lines are labelled below the plot
+ * and dashed reference lines above it; `referenceKey` names them in the
+ * legend. The SVG has no viewBox: positions are percentages, so circles and
+ * text keep their shape at any width.
  *
  * Runs after rehypeShy so the chart text carries no soft hyphens.
  */
@@ -24,23 +28,28 @@ type Parent = Root | Element;
 
 interface ChartRow {
   label: string;
-  bar: number;
-  tick: number;
+  from: number;
+  to: number;
   highlight?: boolean;
+}
+
+interface ChartLine {
+  value: number;
+  label: string;
 }
 
 interface ChartSpec {
   title: string;
   subtitle: string;
   domain: [number, number];
-  series: { bar: string; tick: string };
+  series: { from: string; to: string };
+  axis: ChartLine[];
   rows: ChartRow[];
-  references: { value: number; label: string }[];
+  referenceKey: string;
+  references: ChartLine[];
 }
 
 const SRC = /^\/images\/writing\/([a-z0-9-]+)\.png$/;
-const ROW = 10; // viewBox units per row
-const REF_STYLES = 2; // .chart-ref-1, .chart-ref-2
 
 const isElement = (n: ElementContent | RootContent): n is Element => n.type === 'element';
 const isWhitespace = (n: ElementContent | RootContent): boolean =>
@@ -70,20 +79,27 @@ function validate(raw: unknown, file: string): ChartSpec {
     fail('domain must be [min, max]');
   }
   const series = s.series as Record<string, unknown> | undefined;
-  if (!series || !isStr(series.bar) || !isStr(series.tick)) fail('series.bar and series.tick are required');
+  if (!series || !isStr(series.from) || !isStr(series.to)) fail('series.from and series.to are required');
   if (!Array.isArray(s.rows) || s.rows.length === 0) fail('rows must be a non-empty array');
   const [lo, hi] = d as [number, number];
   const inDomain = (v: number) => v >= lo && v <= hi;
   for (const r of s.rows as Record<string, unknown>[]) {
-    if (!isStr(r.label) || !isNum(r.bar) || !isNum(r.tick)) fail('each row needs label, bar, tick');
-    if (!inDomain(r.bar as number) || !inDomain(r.tick as number)) fail(`row "${String(r.label)}" falls outside the domain`);
+    if (!isStr(r.label) || !isNum(r.from) || !isNum(r.to)) fail('each row needs label, from, to');
+    if (!inDomain(r.from as number) || !inDomain(r.to as number)) fail(`row "${String(r.label)}" falls outside the domain`);
   }
-  const refs = s.references ?? [];
-  if (!Array.isArray(refs)) fail('references must be an array');
-  for (const r of refs as Record<string, unknown>[]) {
-    if (!isNum(r.value) || !isStr(r.label)) fail('each reference needs value and label');
-  }
-  return { ...(s as unknown as ChartSpec), references: refs as ChartSpec['references'] };
+  const lines = (key: 'axis' | 'references'): ChartLine[] => {
+    const list = s[key] ?? [];
+    if (!Array.isArray(list)) return fail(`${key} must be an array`);
+    for (const l of list as Record<string, unknown>[]) {
+      if (!isNum(l.value) || !isStr(l.label)) fail(`each ${key} entry needs value and label`);
+      if (!inDomain(l.value as number)) fail(`${key} "${String(l.label)}" falls outside the domain`);
+    }
+    return list as ChartLine[];
+  };
+  const axis = lines('axis');
+  const references = lines('references');
+  if (references.length > 0 && !isStr(s.referenceKey)) fail('references need a referenceKey');
+  return { ...(s as unknown as ChartSpec), axis, references };
 }
 
 const cache = new Map<string, ChartSpec | null>();
@@ -98,81 +114,72 @@ function specFor(name: string, dir: string): ChartSpec | null {
   return spec;
 }
 
-/** SVG coordinate as an attribute string, rounded to 0.001. */
-const n = (v: number): string => String(+v.toFixed(3));
+/** Share of a whole as an SVG percentage, rounded to 0.001. */
+const share = (part: number, whole: number): string => `${+((part / whole) * 100).toFixed(3)}%`;
 
 /** +17.1%, -7.6%, 0.0% */
 export const pct = (v: number): string => `${v > 0 ? '+' : v < 0 ? '-' : ''}${Math.abs(v).toFixed(1)}%`;
 
+/** The two marks of a dumbbell, shared by the plot and the legend. */
+const ring = (cx: string, cy: string, hl: string[] = []): Element =>
+  h('circle', { className: ['chart-from', ...hl], cx, cy, r: '7' });
+const dot = (cx: string, cy: string, hl: string[] = []): Element =>
+  h('circle', { className: ['chart-to', ...hl], cx, cy, r: '5' });
+
 function plot(spec: ChartSpec): Element {
   const [lo, hi] = spec.domain;
-  const x = (v: number) => n(v - lo);
-  const height = spec.rows.length * ROW;
+  const x = (v: number) => share(v - lo, hi - lo);
+  const rule = (className: string[], v: number) =>
+    h('line', { className, x1: x(v), x2: x(v), y1: '0', y2: '100%' });
+  const label = (className: string, v: number, y: string, dy: string, value: string) =>
+    h('text', { className: [className], x: x(v), y, dy }, [text(value)]);
   const marks: ElementContent[] = [];
 
-  if (lo < 0 && hi > 0) {
-    marks.push(h('line', { className: ['chart-zero'], x1: x(0), x2: x(0), y1: '0', y2: n(height) }));
-  }
-  spec.references.forEach((r, i) => {
+  for (const a of spec.axis) {
     marks.push(
-      h('line', {
-        className: ['chart-ref', `chart-ref-${(i % REF_STYLES) + 1}`],
-        x1: x(r.value),
-        x2: x(r.value),
-        y1: '0',
-        y2: n(height),
-      }),
+      rule(a.value === 0 ? ['chart-grid', 'chart-zero'] : ['chart-grid'], a.value),
+      label('chart-axis', a.value, '100%', '1.35em', a.label),
     );
-  });
+  }
+  for (const r of spec.references) {
+    marks.push(
+      rule(['chart-ref'], r.value),
+      label('chart-reflabel', r.value, '0', '-1.75em', r.label),
+      label('chart-reflabel', r.value, '0', '-0.5em', `avg. ${r.value.toFixed(1)}%`),
+    );
+  }
   spec.rows.forEach((r, i) => {
-    const y = i * ROW;
-    const from = Math.min(0, r.bar) - lo;
-    const to = Math.max(0, r.bar) - lo;
+    const y = share(i + 0.5, spec.rows.length);
     const hl = r.highlight ? ['is-highlight'] : [];
     marks.push(
-      h('rect', { className: ['chart-bar', ...hl], x: n(from), y: n(y + 2.5), width: n(to - from), height: '5' }),
-      h('line', { className: ['chart-tick'], x1: x(r.tick), x2: x(r.tick), y1: n(y + 1), y2: n(y + 9) }),
+      h('line', { className: ['chart-link', ...hl], x1: x(r.from), x2: x(r.to), y1: y, y2: y }),
+      ring(x(r.from), y, hl),
+      dot(x(r.to), y, hl),
     );
   });
 
-  return h('div', { className: ['chart-plot'] }, [
-    h(
-      'svg',
-      {
-        viewBox: `0 0 ${x(hi)} ${height}`,
-        preserveAspectRatio: 'none',
-        ariaHidden: 'true',
-        focusable: 'false',
-      },
-      marks,
-    ),
-  ]);
+  return h('div', { className: ['chart-plot'] }, [h('svg', { ariaHidden: 'true', focusable: 'false' }, marks)]);
 }
 
 function column(className: string, head: string, cells: { value: string; highlight?: boolean }[]): Element {
-  return h('div', { className: ['chart-col', className] }, [
+  return h('div', { className: ['chart-col', ...className.split(' ')] }, [
     h('span', { className: ['chart-colhead'] }, head ? [text(head)] : []),
-    ...cells.map((c) => h('span', { className: c.highlight ? ['is-highlight'] : [] }, [text(c.value)])),
+    ...cells.map((c) => h('span', { className: c.highlight ? ['is-highlight'] : [] }, c.value ? [text(c.value)] : [])),
   ]);
-}
-
-/** A small SVG key mark. Swatch geometry is fixed; colour comes from the class. */
-function swatch(mark: Element): Element {
-  return h('svg', { className: ['chart-swatch'], viewBox: '0 0 16 10', ariaHidden: 'true', focusable: 'false' }, [mark]);
 }
 
 function legend(spec: ChartSpec): Element {
   const item = (mark: Element, label: string) =>
-    h('span', { className: ['chart-key'] }, [swatch(mark), text(label)]);
+    h('span', { className: ['chart-key'] }, [
+      h('svg', { className: ['chart-swatch'], ariaHidden: 'true', focusable: 'false' }, [mark]),
+      text(label),
+    ]);
   return h('div', { className: ['chart-legend'] }, [
-    item(h('rect', { className: ['chart-bar'], x: '0', y: '2.5', width: '16', height: '5' }), spec.series.bar),
-    item(h('line', { className: ['chart-tick'], x1: '8', x2: '8', y1: '0', y2: '10' }), spec.series.tick),
-    ...spec.references.map((r, i) =>
-      item(
-        h('line', { className: ['chart-ref', `chart-ref-${(i % REF_STYLES) + 1}`], x1: '8', x2: '8', y1: '0', y2: '10' }),
-        r.label,
-      ),
-    ),
+    item(ring('50%', '50%'), spec.series.from),
+    item(dot('50%', '50%'), spec.series.to),
+    ...(spec.references.length > 0
+      ? [item(h('line', { className: ['chart-ref'], x1: '50%', x2: '50%', y1: '0', y2: '100%' }), spec.referenceKey)]
+      : []),
   ]);
 }
 
@@ -187,10 +194,11 @@ export function chartFigure(spec: ChartSpec, img: Element, caption?: Element): E
       h('div', { className: ['chart-title'] }, [text(spec.title)]),
       h('div', { className: ['chart-subtitle'] }, [text(spec.subtitle)]),
       h('div', { className: ['chart-body'] }, [
+        column('chart-band', '', rows.map((r) => ({ value: '', highlight: r.highlight }))),
         column('chart-labels', '', rows.map((r) => ({ value: r.label, highlight: r.highlight }))),
         h('div', { className: ['chart-plotcol'] }, [h('span', { className: ['chart-colhead'] }), plot(spec)]),
-        column('chart-values', spec.series.tick, rows.map((r) => ({ value: pct(r.tick), highlight: r.highlight }))),
-        column('chart-values', spec.series.bar, rows.map((r) => ({ value: pct(r.bar), highlight: r.highlight }))),
+        column('chart-values chart-values-from', spec.series.from, rows.map((r) => ({ value: pct(r.from), highlight: r.highlight }))),
+        column('chart-values chart-values-to', spec.series.to, rows.map((r) => ({ value: pct(r.to), highlight: r.highlight }))),
       ]),
       legend(spec),
       ...(caption ? [caption] : []),
