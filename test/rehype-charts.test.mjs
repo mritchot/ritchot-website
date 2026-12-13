@@ -18,12 +18,14 @@ writeFileSync(
     title: 'Gains',
     subtitle: 'First day',
     domain: [-10, 100],
-    series: { bar: 'Close', tick: 'Open' },
+    series: { from: 'Open', to: 'Close' },
+    axis: [{ value: 0, label: 'IPO price' }],
     rows: [
-      { label: 'A (2020)', bar: 50, tick: 60 },
-      { label: 'B (2021)', bar: -5, tick: -2, highlight: true },
+      { label: 'A (2020)', from: 60, to: 50 },
+      { label: 'B (2021)', from: -2, to: -5, highlight: true },
     ],
-    references: [{ value: 19, label: 'Average: 19.0%' }],
+    referenceKey: 'Average',
+    references: [{ value: 45, label: '1980–2025' }],
   }),
 );
 
@@ -43,10 +45,12 @@ test('an image-only paragraph with a spec becomes a chart figure carrying its fa
   assert.match(html, /^<figure class="chart" role="img" aria-label="Bar &#x22;chart&#x22;"/);
   assert.ok(html.includes('data-fallback-src="/images/writing/gains.png"'));
   assert.ok(!html.includes('<img'));
-  assert.ok(html.includes('viewBox="0 0 110 20"'));
-  assert.ok(html.includes('class="chart-zero" x1="10"'));
-  // the negative bar runs from its value to zero
-  assert.ok(html.includes('class="chart-bar is-highlight" x="5" y="12.5" width="5"'));
+  assert.ok(html.includes('class="chart-grid chart-zero" x1="9.091%"'));
+  assert.ok(html.includes('class="chart-ref" x1="50%"') && html.includes('avg. 45.0%'));
+  // the link joins the ring at `from` to the dot at `to`, centred on its row
+  assert.ok(html.includes('class="chart-link is-highlight" x1="7.273%" x2="4.545%" y1="75%" y2="75%"'));
+  assert.ok(html.includes('class="chart-from is-highlight" cx="7.273%" cy="75%"'));
+  assert.ok(html.includes('class="chart-to is-highlight" cx="4.545%" cy="75%"'));
   assert.ok(html.includes('+60.0%') && html.includes('-5.0%'));
 });
 
@@ -69,7 +73,7 @@ test('images without a spec, or not alone in their paragraph, are untouched', ()
 test('a spec with a value outside its domain fails the build', () => {
   writeFileSync(
     join(dir, 'bad.json'),
-    JSON.stringify({ title: 't', subtitle: 's', domain: [0, 10], series: { bar: 'b', tick: 't' }, rows: [{ label: 'x', bar: 11, tick: 1 }] }),
+    JSON.stringify({ title: 't', subtitle: 's', domain: [0, 10], series: { from: 'f', to: 't' }, rows: [{ label: 'x', from: 1, to: 11 }] }),
   );
   assert.throws(() => run({ type: 'root', children: [el('p', {}, [img('bad')])] }), /outside the domain/);
 });
