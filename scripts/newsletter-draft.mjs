@@ -6,6 +6,9 @@ import { draftPayload, findPost, hasEmailFor } from './lib/newsletter-draft.mjs'
 
 const FEED = 'https://ritchot.me/feed.xml';
 const API = 'https://api.buttondown.com/v1/emails';
+// Pinned because versions before 2025-06-01 leave drafts out of the email list,
+// which would defeat the duplicate check.
+const API_VERSION = '2026-11-10';
 
 function stop(message) {
   console.error(message);
@@ -17,7 +20,11 @@ function stop(message) {
 async function api(url, init = {}) {
   const res = await fetch(url, {
     ...init,
-    headers: { ...init.headers, Authorization: `Token ${key}` },
+    headers: {
+      ...init.headers,
+      Authorization: `Token ${key}`,
+      'X-API-Version': API_VERSION,
+    },
   });
   if (!res.ok) {
     const { code = 'no code' } = await res.json().catch(() => ({}));

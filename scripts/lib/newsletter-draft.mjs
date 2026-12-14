@@ -35,12 +35,12 @@ export function findPost(feedXml, slug) {
   };
 }
 
-/** The create-email request body. `status` is always set: the API's default
- * is `about_to_send`. */
+/** The create-email request body. `status` is always set, so the API's own default
+ * can never send the email. */
 export function draftPayload({ title, url, description, html }) {
   if (!html.trim()) throw new Error(`The feed entry has no content: ${url}`);
-  if ([title, description, html].some((s) => /\{\{|\{%/.test(s))) {
-    throw new Error('The post contains template syntax ({{ or {%) that Buttondown would run.');
+  if ([title, description, html].some((s) => /\{[{%#]/.test(s))) {
+    throw new Error('The post contains template syntax ({{, {% or {#) that Buttondown would run.');
   }
   return {
     subject: title,
