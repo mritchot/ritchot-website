@@ -40,6 +40,7 @@ test('draftPayload refuses template syntax in every field Buttondown renders', (
   assert.throws(() => draftPayload({ ...POST, html: '<p>{{ x }}</p>' }), /template syntax/);
   assert.throws(() => draftPayload({ ...POST, title: '{% x %}' }), /template syntax/);
   assert.throws(() => draftPayload({ ...POST, description: '{{ x }}' }), /template syntax/);
+  assert.throws(() => draftPayload({ ...POST, html: '<p>{# x #}</p>' }), /template syntax/);
 });
 
 test('draftPayload refuses a post with no content', () => {
