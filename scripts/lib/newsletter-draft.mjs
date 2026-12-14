@@ -35,6 +35,33 @@ export function findPost(feedXml, slug) {
   };
 }
 
+const PREVIEW_WORDS = 200;
+const TAG = /<(\/?)([a-z][a-z0-9]*)(?:"[^"]*"|'[^']*'|[^'">])*>/gi;
+const VOID = new Set(['br', 'hr', 'img', 'input', 'source', 'wbr']);
+const FOOTNOTE_REF = /<sup><a\b[^>]*\bdata-footnote-ref\b[^>]*>.*?<\/a><\/sup>/g;
+
+/** The post's opening: whole top-level blocks until there are 200 words, or until
+ * the first section break. Footnote markers go, since their notes stay on the site. */
+export function preview(html) {
+  let depth = 0;
+  let end = 0;
+  let words = 0;
+  for (const tag of html.matchAll(TAG)) {
+    const [text, closing, name] = tag;
+    if (depth === 0 && words > 0 && /^(h[1-6]|hr|section)$/i.test(name)) break;
+    if (closing) depth -= 1;
+    else if (!VOID.has(name.toLowerCase())) depth += 1;
+    if (depth > 0) continue;
+    const start = end;
+    end = tag.index + text.length;
+    if (!/^h[1-6]$/i.test(name)) {
+      words += html.slice(start, end).replace(TAG, ' ').split(/\s+/).filter(Boolean).length;
+    }
+    if (words >= PREVIEW_WORDS) break;
+  }
+  return html.slice(0, end).replace(FOOTNOTE_REF, '');
+}
+
 /** The create-email request body. `status` is always set, so the API's own default
  * can never send the email. */
 export function draftPayload({ title, url, description, html }) {
@@ -50,8 +77,8 @@ export function draftPayload({ title, url, description, html }) {
     status: 'draft',
     body:
       '<!-- buttondown-editor-mode: fancy -->' +
-      `<p><a href="${url}">Read this on ritchot.me</a></p>` +
-      html,
+      preview(html) +
+      `<p><strong><a href="${url}">Continue reading on ritchot.me</a></strong></p>`,
   };
 }
 

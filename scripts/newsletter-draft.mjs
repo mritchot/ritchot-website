@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Turns a live post into a Buttondown draft: npm run newsletter:draft -- <slug>
+// Drafts a Buttondown email with a live post's opening and a link to the rest:
+// npm run newsletter:draft -- <slug>
 // It never sends; the draft is reviewed and sent by hand in Buttondown.
 // Needs BUTTONDOWN_API_KEY, which npm run reads from the gitignored .env.
 import { draftPayload, findPost, hasEmailFor } from './lib/newsletter-draft.mjs';
