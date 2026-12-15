@@ -1,10 +1,9 @@
 ---
 import Base from '../../layouts/Base.astro';
-import WritingList from '../../components/WritingList.astro';
-import { sortedWriting, type Writing } from '../../lib/writing';
+import { sortedWriting, urlOf, formatShortDate, typeLabel, type Writing } from '../../lib/writing';
+import { readingTime } from '../../lib/reading-time';
 
 const entries = await sortedWriting();
-
 const byYear = new Map<number, Writing[]>();
 for (const entry of entries) {
   const year = entry.data.date.getUTCFullYear();
@@ -15,34 +14,41 @@ for (const entry of entries) {
 const years = [...byYear.keys()].sort((a, b) => b - a);
 ---
 
-<Base title="Writing · ritchot.me" description="Writing by Michael Ritchot.">
-  <h1>Writing</h1>
-  {
-    years.map((year) => (
-      <section>
-        <h2 class="year">{year}</h2>
-        <WritingList entries={byYear.get(year)!} />
-      </section>
-    ))
-  }
+<Base title="Writing · ritchot.me" description="Writing by Michael Ritchot." layout="leaf">
+  <div class="index span">
+    <h1>Writing</h1>
+    <p class="count label">{entries.length} pieces</p>
+    {
+      years.map((year) => (
+        <section class="group span">
+          <h2 class="group-label label" id={`y${year}`}>{year}</h2>
+          <hr class="group-rule" />
+          <ol class="rows span">
+            {byYear.get(year)!.map((entry) => {
+              const min = readingTime(entry.body ?? '');
+              const date = entry.data.date;
+              return (
+                <li class="row span">
+                  <time class="row-rail label" datetime={date.toISOString().slice(0, 10)}>
+                    {formatShortDate(date, false)}
+                  </time>
+                  <div>
+                    <a class="row-title" href={urlOf(entry)}>{entry.data.title}</a>
+                    <p class="row-inline label">
+                      {formatShortDate(date)} · {typeLabel(entry.data.type)} · {min} min
+                    </p>
+                    <p class="row-summary">{entry.data.summary}</p>
+                  </div>
+                  <p class="row-note label">
+                    <span class="on-l">{formatShortDate(date)}</span>
+                    <span>{typeLabel(entry.data.type)} · {min} min</span>
+                  </p>
+                </li>
+              );
+            })}
+          </ol>
+        </section>
+      ))
+    }
+  </div>
 </Base>
-
-<style>
-  h1 {
-    margin-block-end: 1.5rem;
-  }
-
-  section {
-    margin-block-start: 2.5rem;
-  }
-
-  .year {
-    font-family: var(--font-mono);
-    font-size: var(--text--1);
-    font-weight: 400;
-    color: var(--ink-soft);
-    border-block-end: 1px solid var(--line);
-    padding-block-end: 0.4rem;
-    margin-block-end: 1.4rem;
-  }
-</style>

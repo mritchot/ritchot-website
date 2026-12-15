@@ -31,3 +31,12 @@ export function renderedHtml(entry: Writing): string {
   }
   return html;
 }
+
+/** "15 Dec 2026": the compact form for margins and mobile meta lines,
+ * always with a three-letter month (en-GB gives "Sept"). */
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+export const formatShortDate = (d: Date, withYear = true): string =>
+  `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}${withYear ? ` ${d.getUTCFullYear()}` : ''}`;
+
+export const typeLabel = (type: Writing['data']['type']): string =>
+  type.charAt(0).toUpperCase() + type.slice(1);

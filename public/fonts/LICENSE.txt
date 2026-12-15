@@ -3,10 +3,13 @@ License, Version 1.1 (https://openfontlicense.org).
 
 - Source Serif 4 — © Adobe, designed by Frank Grießhammer.
   https://github.com/adobe-fonts/source-serif
-  Latin subset, variable weight instanced to 400–700.
+  Latin subset built from release 4.004R (VAR): optical size pinned at 14,
+  weight limited to 400–700, old-style figures (onum, lnum) added.
 
 - IBM Plex Mono — © IBM Corp., designed by Mike Abbink and Bold Monday.
   https://github.com/IBM/plex
-  Latin subset, weights 400 and 500.
+  Latin subset, weights 400 and 500. The 400 file also carries the north
+  east arrow (U+2197) from the full 2.3 release, added by
+  scripts/fonts/add-mono-arrow.py in the ritchot-website repository.
 
-Subsets sourced from the Fontsource project (https://fontsource.org).
+IBM Plex Mono subsets sourced from the Fontsource project (https://fontsource.org).

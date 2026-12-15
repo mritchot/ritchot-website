@@ -98,6 +98,8 @@ export default defineConfig({
     // skipped) before soft hyphens are baked into the remaining prose text.
     // rehypeCharts runs after it, so chart labels carry no soft hyphens.
     processor: unified({
+      // the endnotes carry a visible "Notes" label (styled in global.css)
+      remarkRehype: { footnoteLabel: 'Notes', footnoteLabelProperties: { className: ['notes-label'] } },
       rehypePlugins: [
         rehypeExternalLinks,
         rehypeFigures,

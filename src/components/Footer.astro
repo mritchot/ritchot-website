@@ -1,7 +1,7 @@
 ---
 import Icon from './Icon.astro';
 
-// self-hosted inline marks (5b finding 4): official simple paths on a
+// self-hosted inline marks: official simple paths on a
 // 24×24 viewBox, filled with currentColor — no icon font, no CDN
 const social = [
   { label: 'LinkedIn', href: 'https://www.linkedin.com/in/mritchot', icon: 'linkedin' },
@@ -11,7 +11,7 @@ const social = [
 ---
 
 <footer>
-  <div class="inner">
+  <div class="inner frame">
     <p class="left">
       <a href="/subscribe/">Subscribe</a>
       <span class="social">
@@ -24,7 +24,14 @@ const social = [
         }
       </span>
     </p>
-    <p class="rights">© Michael Ritchot.</p>
+    <div class="end">
+      <p class="rights">© Michael Ritchot</p>
+      <!-- theme control: statically reserved (no layout shift), invisible
+           until /theme.js wires it; with JS off it never appears. -->
+      <button class="theme-toggle" type="button" aria-label="Theme: Auto. Activate for Light.">
+        Theme <span class="theme-state">Auto</span>
+      </button>
+    </div>
   </div>
 </footer>
 
@@ -36,12 +43,10 @@ const social = [
     color: var(--ink-soft);
   }
 
-  /* compact (5c finding 4): one tight row — it shares the single-screen
+  /* compact: one tight row, since it shares the single-screen
      homepage with the hero */
   .inner {
-    max-width: 52rem;
-    margin-inline: auto;
-    padding: 0.9rem 1.25rem 1rem;
+    padding-block: 0.9rem 1rem;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -57,14 +62,68 @@ const social = [
 
   .left > a {
     color: var(--ink-soft);
+    text-decoration: none;
   }
 
   .left > a:hover {
     color: var(--ink);
   }
 
+  /* the copyright, a hairline, then the theme control */
+  .end {
+    display: flex;
+    align-items: baseline;
+    gap: 1rem;
+  }
+
   .rights {
     font-size: 0.7rem;
+  }
+
+  /* "Theme" in soft ink, the setting in ink. The hairline is the button's
+     ::before, drawn 1rem outside its box: it hides with the button and stays
+     outside the focus ring. */
+  .theme-toggle {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6em;
+    min-block-size: 0.95rem;
+    margin-inline-start: calc(1rem + 1px);
+    padding: 0;
+    border: 0;
+    background: none;
+    font-family: var(--font-mono);
+    font-size: var(--text--1);
+    line-height: 1;
+    color: var(--ink-soft);
+    cursor: pointer;
+    /* space is reserved statically; /theme.js flips visibility on */
+    visibility: hidden;
+  }
+
+  .theme-toggle::before {
+    content: '';
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: calc(-1rem - 1px);
+    border-inline-start: 1px solid var(--line);
+  }
+
+  .theme-toggle:hover {
+    color: var(--ink);
+  }
+
+  .theme-state {
+    min-inline-size: 5ch;
+    text-align: end;
+    color: var(--ink);
+  }
+
+  @media (scripting: none) {
+    .theme-toggle {
+      display: none;
+    }
   }
 
   .social {
@@ -80,5 +139,52 @@ const social = [
 
   .social a:hover {
     color: var(--ink);
+  }
+
+  /* below 64em: 44px tap targets, and the copyright and theme control take
+     their own row */
+  @media (max-width: 63.99em) {
+    .inner {
+      padding-block: 0.25rem 0.35rem;
+      row-gap: 0;
+    }
+
+    .left {
+      gap: 0.35rem;
+    }
+
+    .left > a {
+      display: inline-flex;
+      align-items: center;
+      min-block-size: 2.75rem;
+    }
+
+    .social {
+      gap: 0;
+    }
+
+    .social a {
+      min-inline-size: 2.75rem;
+      min-block-size: 2.75rem;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .end {
+      flex-basis: 100%;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0;
+    }
+
+    .theme-toggle {
+      min-block-size: 2.75rem;
+      min-inline-size: 2.75rem;
+      margin-inline-start: 0;
+    }
+
+    .theme-toggle::before {
+      display: none;
+    }
   }
 </style>

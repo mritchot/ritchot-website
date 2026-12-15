@@ -1,6 +1,8 @@
 ---
 import Base from '../layouts/Base.astro';
 
+const ext = { target: '_blank', rel: 'noopener noreferrer' } as const;
+
 const personLd = {
   '@context': 'https://schema.org',
   '@type': 'Person',
@@ -17,8 +19,9 @@ const personLd = {
 
 <Base
   title="About · ritchot.me"
-  description="About Michael Ritchot — AI literacy and learning design, and what this site is."
+  description="About Michael Ritchot: AI literacy and learning design, and what this site is."
   jsonLd={[personLd]}
+  layout="leaf"
 >
   <article class="about prose">
     <h1>About</h1>
@@ -26,7 +29,7 @@ const personLd = {
       I'm Mike. I lift, love music, and play with tech. I left my home of
       Canada over a decade ago to see more of the world, and have spent the
       years since teaching and building learning programs across four
-      countries and now work as an AI Lead and I am the creator
+      countries and now work as an AI Lead. I am the creator
       of <a class="sv" href="https://scholaval.com/" aria-label="ScholaVal" target="_blank" rel="noopener noreferrer">Schola<span class="dot">·</span>Val</a>.
     </p>
     <p>
@@ -36,8 +39,8 @@ const personLd = {
       The <a href="/projects/">projects</a> are snippets of shipped work.
       The views here are my own.
     </p>
-    <h2>Contact</h2>
-    <p>
+    <h2 class="contact-prose">Contact</h2>
+    <p class="contact-prose">
       The best way to reach me is
       by <a href="mailto:michael@ritchot.me">email</a>. I'm also
       on <a href="https://github.com/mritchot" target="_blank" rel="noopener noreferrer">GitHub</a>, <a
@@ -49,6 +52,17 @@ const personLd = {
       to <a href="/subscribe/">subscribe</a> by email, <a href="/feed.xml">RSS</a>, or <a href="/atom.xml">Atom</a>.
     </p>
   </article>
+
+  <aside class="contact" aria-label="Contact">
+    <h2 class="label head">Contact</h2>
+    <ul>
+      <li><a href="mailto:michael@ritchot.me">michael@ritchot.me</a></li>
+      <li><a href="https://github.com/mritchot" {...ext}>GitHub ↗</a></li>
+      <li><a href="https://www.linkedin.com/in/mritchot" {...ext}>LinkedIn ↗</a></li>
+      <li><a href="https://x.com/MichaelRitchot" {...ext}>X ↗</a></li>
+      <li><a href="/subscribe/">Subscribe</a></li>
+    </ul>
+  </aside>
 </Base>
 
 <style>
@@ -66,11 +80,77 @@ const personLd = {
   }
 
   .about {
-    max-width: var(--measure);
+    padding-block-start: 4rem;
   }
 
+  /* Display: the line height and tracking of the other page titles */
   h1 {
+    font-size: 2.4rem;
+    line-height: 1.15;
+    letter-spacing: -0.01em;
     margin-block-end: 1.5rem;
+  }
+
+  @media (max-width: 47.49em) {
+    .about {
+      padding-block-start: 2rem;
+    }
+
+    h1 {
+      font-size: 1.9rem;
+    }
+  }
+
+  /* the contact column: the rail from 85em, where it replaces the prose
+     Contact section; below that the prose section serves */
+  .contact {
+    display: none;
+  }
+
+  @media screen and (min-width: 85em) {
+    .contact {
+      display: block;
+      grid-column: rail;
+      grid-row: 1;
+      position: sticky;
+      inset-block-start: 2rem;
+      /* the label's first baseline on the h1's first baseline, as the essay
+         meta does: the article's 4rem top padding plus 1.38rem */
+      padding-block-start: 5.38rem;
+    }
+
+    .contact-prose {
+      display: none;
+    }
+  }
+
+  .contact .head {
+    font-weight: 400;
+    margin-block-start: 0;
+    padding-block-end: 0.45rem;
+    border-block-end: 1px solid var(--line);
+    margin-block-end: 0.5rem;
+  }
+
+  .contact ul {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    line-height: 1.5;
+  }
+
+  .contact li {
+    padding-block: 0.2rem;
+  }
+
+  .contact a {
+    color: var(--ink-soft);
+  }
+
+  .contact a:hover {
+    color: var(--ink);
   }
 
   .about h2 {

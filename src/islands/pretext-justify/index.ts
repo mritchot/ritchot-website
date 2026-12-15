@@ -1,5 +1,5 @@
 /**
- * pretext-justify — Knuth–Plass paragraph justification island (D22).
+ * pretext-justify: Knuth–Plass paragraph justification island.
  *
  * Progressive enhancement over the CSS baseline (text-align: justify with
  * build-time soft hyphens). Per eligible paragraph:
@@ -42,6 +42,9 @@ type Candidate = {
   p: HTMLParagraphElement;
   clone: HTMLParagraphElement;
   enhanced: boolean;
+  // the measure and size the breaks were planned for
+  width: number;
+  size: string;
 };
 
 type NodeEdit = {
@@ -66,6 +69,23 @@ const stats: Stats = { enhanced: 0, reverted: 0, skipped: 0, ms: 0, why: {} };
 const fontCache = new Map<Element, string>();
 const spaceCache = new Map<string, number>();
 let measureCtx: CanvasRenderingContext2D | null = null;
+// Prose figures come from the Text family's face descriptor (fonts.css).
+// An engine that applies it in the DOM but not in canvas, or the reverse,
+// measures digits wrongly; there, paragraphs with digits keep the baseline.
+const DIGITS = '0123456789';
+let figuresAgree = true;
+
+function figuresMatch(p: HTMLElement): boolean {
+  const probe = document.createElement('span');
+  probe.textContent = DIGITS;
+  probe.style.position = 'absolute';
+  probe.style.whiteSpace = 'pre';
+  p.append(probe);
+  const dom = probe.getBoundingClientRect().width;
+  probe.remove();
+  measureCtx!.font = fontOf(p);
+  return Math.abs(dom - measureCtx!.measureText(DIGITS).width) <= 0.05;
+}
 
 function fontOf(el: Element): string {
   let font = fontCache.get(el);
@@ -114,14 +134,15 @@ function normalize(data: string): { norm: string; map: number[] } {
 
 /** Build the KP item list for a paragraph by walking its inline tree.
  * Elements with horizontal padding, border, or margin (e.g. the footnote
- * ref anchors) are atomic boxes measured by their DOM rect — box extras
- * are invisible to text measurement. Returns null when anything about the
- * content resists reliable measurement — the baseline then stands. */
-function buildItems(p: HTMLElement): { items: Item[]; nodes: Text[] } | null {
+ * ref anchors) are atomic boxes measured by their DOM rect, since box extras
+ * are invisible to text measurement. Returns a skip reason when anything
+ * about the content resists reliable measurement; the baseline then stands. */
+function buildItems(p: HTMLElement): { items: Item[]; nodes: Text[] } | string {
   const items: Item[] = [];
   const nodes: Text[] = [];
   const ctx = measureCtx!;
   let ok = true;
+  let why = 'items';
 
   const walk = (el: Element): void => {
     for (const child of el.childNodes) {
@@ -159,6 +180,11 @@ function buildItems(p: HTMLElement): { items: Item[]; nodes: Text[] } | null {
   const processText = (node: Text): void => {
     const { norm, map } = normalize(node.data);
     if (norm === '') return;
+    if (!figuresAgree && /[0-9]/.test(norm)) {
+      ok = false;
+      why = 'figures';
+      return;
+    }
     const parent = node.parentElement;
     if (!parent) {
       ok = false;
@@ -265,7 +291,7 @@ function buildItems(p: HTMLElement): { items: Item[]; nodes: Text[] } | null {
   };
 
   walk(p);
-  return ok ? { items, nodes } : null;
+  return ok ? { items, nodes } : why;
 }
 
 function rebuildNode(node: Text, edits: NodeEdit[]): void {
@@ -353,13 +379,13 @@ function enhance(cand: Candidate): void {
   }
 
   const built = buildItems(p);
-  if (!built) {
-    return skip('items');
+  if (typeof built === 'string') {
+    return skip(built);
   }
   const { items, nodes } = built;
 
-  const maxWidth = p.clientWidth - SAFETY;
-  const lines = breakParagraph(items, maxWidth, spaceWidth(fontOf(p)));
+  const width = p.clientWidth;
+  const lines = breakParagraph(items, width - SAFETY, spaceWidth(fontOf(p)));
   if (!lines) {
     return skip('lines');
   }
@@ -391,6 +417,8 @@ function enhance(cand: Candidate): void {
   }
 
   p.classList.add('kp');
+  cand.width = width;
+  cand.size = cs.fontSize;
   for (const node of nodes) {
     const edits = editsByNode.get(node);
     if (edits) {
@@ -508,22 +536,33 @@ export default async function mount(root: ParentNode): Promise<void> {
       p,
       clone: p.cloneNode(true) as HTMLParagraphElement,
       enhanced: false,
+      width: 0,
+      size: '',
     });
   }
   if (!candidates.length) return;
+  figuresAgree = figuresMatch(candidates[0]!.p);
 
   enhanceBelowViewport();
 
-  let lastWidth = document.documentElement.clientWidth;
+  // A paragraph whose measure or type size changed goes back to the baseline
+  // at once, in the resize itself: its forced breaks no longer fit, and left
+  // in place they wrap into short lines until the resize settles. Paragraphs
+  // whose measure held keep their breaks; most resizes change only the margins.
+  // Once resizing stops, restored paragraphs below the viewport are re-set.
   let timer = 0;
+  let stale = false;
   window.addEventListener('resize', () => {
+    // all reads, then all writes: one layout, however many paragraphs change
+    const moved = candidates.filter(
+      (c) => c.enhanced && (c.p.clientWidth !== c.width || getComputedStyle(c.p).fontSize !== c.size),
+    );
+    for (const c of moved) restore(c);
+    if (moved.length) stale = true;
     clearTimeout(timer);
     timer = window.setTimeout(() => {
-      const width = document.documentElement.clientWidth;
-      if (width === lastWidth) return;
-      lastWidth = width;
-      for (const c of candidates) restore(c);
-      fontCache.clear();
+      if (stale) fontCache.clear();
+      stale = false;
       enhanceBelowViewport();
     }, 150);
   });

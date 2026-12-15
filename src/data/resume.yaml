@@ -280,7 +280,7 @@ education:
 certifications:
   # per-item url links the credential name to its certificate document.
   # Foundations for Teachers is deliberately unlinked — the live page
-  # pointed it at the wrong certificate (flagged at the 5d handback).
+  # pointed it at the wrong certificate.
   # Teaching & Curriculum has no certificate documents on file; its three
   # items are unlinked by necessity, not by ruling.
   - group: Professional Credentials

@@ -305,7 +305,7 @@ export function mountSuminagashi(host: HTMLElement): void {
 
   // --- fields (sim resolution independent of display resolution) ---
   // touch devices have no hover trace to keep the water alive, so the
-  // autonomous pours dissolve more slowly there (5d finding 1, mobile)
+  // autonomous pours dissolve more slowly there
   const COARSE = matchMedia('(pointer: coarse)').matches;
   const DYE_DISS = COARSE ? 0.9992 : 0.998;
 
@@ -329,7 +329,7 @@ export function mountSuminagashi(host: HTMLElement): void {
   // --- palette from live tokens: five pigments per mode, drawn evenly ---
   function readPalette(): Palette {
     const cs = getComputedStyle(host);
-    // D23: a forced theme overrides the system preference
+    // a forced theme overrides the system preference
     const forced = document.documentElement.dataset.theme;
     const dark = forced
       ? forced === 'dark'
@@ -565,7 +565,7 @@ export function mountSuminagashi(host: HTMLElement): void {
     if (groundSeen && g !== groundSeen) refreshPalette();
     groundSeen = g;
     // pours land anywhere — including directly behind the content panels
-    // (5d finding 1: the panels alone carry legibility)
+    // (the panels alone carry legibility)
     pourAt(Math.random(), Math.random(), now);
     nextPourAt = now + 1800 + Math.random() * 2800;
   }
@@ -737,7 +737,7 @@ export function mountSuminagashi(host: HTMLElement): void {
     bag = [];
     groundSeen = getComputedStyle(host).getPropertyValue('--ground').trim();
 
-    // instant flip (5b finding 1): remap the existing dye into the new
+    // instant flip: remap the existing dye into the new
     // palette's density space — the composition survives, recolored, in the
     // same frame the page flips. clearDye stays only as a degenerate-fit
     // fallback.
@@ -763,7 +763,7 @@ export function mountSuminagashi(host: HTMLElement): void {
     }
     wake();
   }
-  // both flip paths, immediately: the system preference and the D23 toggle
+  // both flip paths, immediately: the system preference and the theme control
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', refreshPalette);
   new MutationObserver(() => refreshPalette()).observe(document.documentElement, {
     attributes: true,

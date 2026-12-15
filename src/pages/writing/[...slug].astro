@@ -2,8 +2,15 @@
 import { render } from 'astro:content';
 import Base from '../../layouts/Base.astro';
 import PostFooter from '../../components/PostFooter.astro';
-import TypeBadge from '../../components/TypeBadge.astro';
-import { sortedWriting, slugOf, urlOf, formatDate, type Writing } from '../../lib/writing';
+import {
+  sortedWriting,
+  slugOf,
+  urlOf,
+  formatDate,
+  formatShortDate,
+  typeLabel,
+  type Writing,
+} from '../../lib/writing';
 import { readingTime } from '../../lib/reading-time';
 
 export async function getStaticPaths() {
@@ -27,12 +34,14 @@ const newer = index > 0 ? all[index - 1] : undefined;
 const older = index < all.length - 1 ? all[index + 1] : undefined;
 
 const minutes = readingTime(entry.body ?? '');
-// 5b finding 10: the TOC renders whenever a piece has three or more
-// headings — no word-count threshold.
+// The TOC renders whenever a piece has three or more headings, with no
+// word-count threshold.
 const tocHeadings = headings.filter(
   (h) => h.depth >= 2 && h.depth <= 3 && h.slug !== 'footnote-label',
 );
 const showToc = tocHeadings.length >= 3;
+const sections = tocHeadings.filter((h) => h.depth === 2).length;
+const { date, updated, type } = entry.data;
 
 const canonical = new URL(Astro.url.pathname, Astro.site);
 const articleLd = {
@@ -52,65 +61,151 @@ const articleLd = {
   description={entry.data.summary}
   ogType="article"
   ogImage={`/og/writing/${slugOf(entry)}.png`}
-  publishedTime={entry.data.date.toISOString()}
-  modifiedTime={(entry.data.updated ?? entry.data.date).toISOString()}
+  publishedTime={date.toISOString()}
+  modifiedTime={(updated ?? date).toISOString()}
   jsonLd={[articleLd]}
+  layout="leaf"
 >
-  <article>
-    <p class="kicker">
-      <TypeBadge type={entry.data.type} />
-      <span aria-hidden="true">·</span>
-      <span>{formatDate(entry.data.date)}</span>
-      <span aria-hidden="true">·</span>
-      <span>{minutes} min read</span>
-    </p>
-    <h1>{entry.data.title}</h1>
-    <p class="lede">{entry.data.summary}</p>
+  <article class="piece span">
+    <header class="head">
+      <p class="meta-line label">
+        <time datetime={date.toISOString().slice(0, 10)}>
+          {formatDate(date)}
+        </time>
+        <span aria-hidden="true">·</span>
+        <span>{minutes} min read</span>
+        <span aria-hidden="true">·</span>
+        <span>{typeLabel(type)}</span>
+        {updated && <span class="updated">Updated {formatDate(updated)}</span>}
+      </p>
+      <h1 data-toc-start>{entry.data.title}</h1>
+      <p class="lede">{entry.data.summary}</p>
+    </header>
+
     {
-      entry.data.updated && (
-        <p class="updated">updated {formatDate(entry.data.updated)}</p>
+      showToc && (
+        <div class="toc-bar leaf" data-tocbar>
+          <button class="toc-bar-btn" type="button" popovertarget="toc-sheet">
+            <span class="label">Contents</span>
+            <span class="cur"></span>
+          </button>
+        </div>
       )
     }
     {
       showToc && (
-        <details class="toc">
-          <summary>Contents</summary>
-          <ol>
-            {tocHeadings.map((h) => (
-              <li class={`depth-${h.depth}`}>
-                <a href={`#${h.slug}`}>{h.text}</a>
-              </li>
-            ))}
-          </ol>
+        <div id="toc-sheet" class="toc-sheet" popover>
+          <nav aria-label="Contents" data-toc>
+            <ol>
+              {tocHeadings.map((h) => (
+                <li class={`depth-${h.depth}`}>
+                  <a href={`#${h.slug}`}>{h.text}</a>
+                </li>
+              ))}
+            </ol>
+          </nav>
+        </div>
+      )
+    }
+
+    <div class="rail-area">
+      <aside class="rail" aria-label="About this piece">
+        <p class="meta label">
+          <time datetime={date.toISOString().slice(0, 10)}>{formatDate(date)}</time>
+          {updated && <span>Updated {formatDate(updated)}</span>}
+          <span>{minutes} min read</span>
+          <span>{typeLabel(type)}</span>
+        </p>
+        {
+          showToc && (
+            <nav class="contents" aria-label="Contents" data-toc>
+              <p class="label">Contents</p>
+              <ol class="spine">
+                {tocHeadings.map((h) => (
+                  <li class={`depth-${h.depth}`}>
+                    <a href={`#${h.slug}`}>{h.text}</a>
+                  </li>
+                ))}
+              </ol>
+            </nav>
+          )
+        }
+      </aside>
+    </div>
+
+    <hr class="rule" />
+
+    {
+      showToc && (
+        <details class="toc-inline">
+          <summary class="label">Contents, {sections} sections</summary>
+          <nav aria-label="Contents" data-toc>
+            <ol>
+              {tocHeadings.map((h) => (
+                <li class={`depth-${h.depth}`}>
+                  <a href={`#${h.slug}`}>{h.text}</a>
+                </li>
+              ))}
+            </ol>
+          </nav>
         </details>
       )
     }
-    <div class="prose">
+
+    <div class="prose" data-toc-body>
       <Content />
     </div>
-    <PostFooter />
-    <nav class="prevnext" aria-label="Adjacent pieces">
-      <span>
-        {older && (
-          <a href={urlOf(older)} rel="prev">
-            ← {older.data.title}
-          </a>
-        )}
-      </span>
-      <span>
-        {newer && (
-          <a href={urlOf(newer)} rel="next">
-            {newer.data.title} →
-          </a>
-        )}
-      </span>
-    </nav>
+
+    <footer class="end" data-toc-end>
+      <div class="post-footer-wrap">
+        <PostFooter />
+      </div>
+      <nav class="prevnext" aria-label="Adjacent pieces">
+        {
+          older ? (
+            <a href={urlOf(older)} rel="prev">
+              <span class="label">Earlier</span>
+              <span class="t">{older.data.title}</span>
+              <span class="label">{formatShortDate(older.data.date)}</span>
+            </a>
+          ) : <span />
+        }
+        {
+          newer ? (
+            <a href={urlOf(newer)} rel="next">
+              <span class="label">Later</span>
+              <span class="t">{newer.data.title}</span>
+              <span class="label">{formatShortDate(newer.data.date)}</span>
+            </a>
+          ) : <span />
+        }
+      </nav>
+      <p class="all-inline label"><a href="/writing/">All writing</a></p>
+    </footer>
+    <p class="all-rail label"><a href="/writing/">All writing</a></p>
+
   </article>
 </Base>
 
 <script>
-  // Knuth–Plass justification enhancement (D22). Gated so the ~15KB chunk
-  // is fetched only where it can run: Intl.Segmenter for pretext, pre-line
+  import tocTrack from '../../islands/toc-track/index';
+  import pieceNotes from '../../islands/piece/index';
+  import readingAnchor from '../../islands/reading-anchor/index';
+
+  // each enhancement stands alone: one failing never stops the others
+  const run = (f: (d: Document) => void) => {
+    try {
+      f(document);
+    } catch {
+      // the static page remains
+    }
+  };
+  run(tocTrack);
+  run(pieceNotes);
+  run(readingAnchor);
+
+  // Knuth–Plass justification enhancement. Gated so the ~16 KB gzipped
+  // chunk is fetched only where it can run: Intl.Segmenter for pretext, pre-line
   // for the forced breaks, and never on metered connections. The CSS
   // baseline is the permanent state everywhere else.
   const boot = () => {
@@ -129,116 +224,235 @@ const articleLd = {
 </script>
 
 <style>
-  article {
-    max-width: var(--measure);
+  .piece {
+    padding-block-start: 4rem;
   }
 
-  .kicker {
-    font-family: var(--font-mono);
-    font-size: var(--text--1);
-    color: var(--ink-soft);
+  /* --- title block (text column) --- */
+
+  .meta-line {
     display: flex;
-    align-items: center;
-    gap: 0.5rem;
     flex-wrap: wrap;
+    gap: 0 0.5rem;
+    margin-block-end: 1rem;
   }
 
-  /* mobile: the trio stacks onto three lines (5c finding 12) */
-  @media (max-width: 480px) {
-    .kicker {
-      flex-direction: column;
-      align-items: flex-start;
-      gap: 0.3rem;
-    }
+  .meta-line time {
+    color: var(--ink);
+  }
 
-    .kicker > [aria-hidden] {
-      display: none;
-    }
+  .meta-line .updated {
+    flex-basis: 100%;
   }
 
   h1 {
-    font-size: var(--text-3);
-    margin-block: 0.6rem 0.9rem;
+    font-size: 2.1rem;
+    line-height: 1.15;
+    letter-spacing: -0.01em;
+    font-weight: 600;
+    text-wrap: balance;
   }
 
   .lede {
-    font-size: var(--text-1);
+    margin-block-start: 0.9rem;
+    font-size: 1.2rem;
     line-height: 1.45;
     color: var(--ink-soft);
     text-wrap: pretty;
   }
 
-  .updated {
-    font-family: var(--font-mono);
-    font-size: 0.75rem;
-    font-style: italic;
-    color: var(--ink-soft);
-    margin-block-start: 0.5rem;
+  .rule {
+    grid-column: text-start / note-end;
+    border: 0;
+    border-block-start: 1px solid var(--line);
+    margin-block-start: 2.4rem;
   }
 
-  .toc {
-    font-family: var(--font-mono);
-    font-size: var(--text--1);
-    border: 1px solid var(--line);
-    padding: 0.7rem 1rem;
-    margin-block-start: 1.75rem;
+  /* the rule reaches the note column only when notes fill it */
+  .piece:not(:has(:global(.sidenote))) .rule {
+    grid-column: text;
   }
 
-  .toc summary {
-    cursor: pointer;
-    color: var(--ink-soft);
+  /* the inline contents' bottom line matches the rule above it; its
+     summary and list stay in the text column */
+  .piece:has(:global(.sidenote)) .toc-inline {
+    grid-column: text-start / note-end;
   }
 
-  .toc ol {
-    list-style: none;
-    padding: 0.5rem 0 0.1rem;
-    margin: 0;
-    display: grid;
-    gap: 0.35rem;
+  .toc-inline > summary,
+  .toc-inline > nav {
+    max-inline-size: var(--measure-text);
   }
 
-  .toc a {
-    color: var(--ink);
-    text-decoration: none;
+  /* --- rail (XL and up) --- */
+
+  .rail-area,
+  .all-rail {
+    display: none;
   }
 
-  .toc a:hover {
-    color: var(--signal);
-    text-decoration: underline;
-  }
-
-  .toc .depth-3 {
-    padding-inline-start: 1.25rem;
-  }
+  /* --- prose and end matter --- */
 
   .prose {
-    margin-block-start: 2.25rem;
+    margin-block-start: 2.4rem;
   }
 
-  /* equal weight, split down the center, rows aligned (5c finding 11) */
+  .toc-inline + .prose {
+    margin-block-start: 2rem;
+  }
+
+  .end {
+    margin-block-start: 3rem;
+  }
+
+  .post-footer-wrap {
+    border-block-start: 1px solid var(--line);
+    padding-block-start: 0.2rem;
+  }
+
   .prevnext {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 1.5rem;
-    margin-block-start: 2.25rem;
+    gap: 2rem;
+    margin-block-start: 2.5rem;
     border-block-start: 1px solid var(--line);
-    padding-block-start: 1rem;
-    font-family: var(--font-mono);
-    font-size: var(--text--1);
-    align-items: start;
+    padding-block-start: 1.1rem;
   }
 
   .prevnext a {
-    color: var(--ink-soft);
+    display: grid;
+    gap: 0.25rem;
+    align-content: start;
     text-decoration: none;
-  }
-
-  .prevnext a:hover {
     color: var(--ink);
-    text-decoration: underline;
   }
 
-  .prevnext span:last-child {
+  .prevnext a[rel='next'] {
     text-align: end;
+  }
+
+  .prevnext .t {
+    font-size: 1rem;
+    line-height: 1.35;
+    font-weight: 600;
+    text-wrap: balance;
+    transition: color 120ms ease-out;
+  }
+
+  .prevnext a:hover .t {
+    color: var(--ai);
+  }
+
+  .all-inline {
+    margin-block-start: 2rem;
+  }
+
+  .all-inline a,
+  .all-rail a {
+    color: var(--ink-soft);
+  }
+
+  /* --- XL and up: meta and contents in the left rail --- */
+
+  @media screen and (min-width: 85em) {
+    h1 {
+      font-size: 2.4rem;
+    }
+
+    .meta-line {
+      display: none;
+    }
+
+    .head {
+      grid-row: 1;
+    }
+
+    .rail-area {
+      display: block;
+      grid-column: rail;
+      grid-row: 1 / span 3;
+      align-self: stretch;
+    }
+
+    /* the meta's first baseline on the h1's first baseline */
+    .rail {
+      padding-block-start: 1.38rem;
+    }
+
+    .meta {
+      display: grid;
+      gap: 0.1rem;
+    }
+
+    .meta time {
+      color: var(--ink);
+    }
+
+    .contents {
+      margin-block-start: 2.4rem;
+    }
+
+    .rule {
+      grid-row: 2;
+    }
+
+    .prose {
+      grid-row: 3;
+    }
+
+    .end {
+      grid-row: 4;
+    }
+
+    .all-inline {
+      display: none;
+    }
+
+    .all-rail {
+      display: block;
+      grid-column: rail;
+      grid-row: 4;
+      align-self: end;
+    }
+  }
+
+  /* print: the title block, the text and its endnotes */
+  @media print {
+    .rail-area,
+    .all-rail,
+    .prevnext,
+    .all-inline {
+      display: none;
+    }
+  }
+
+  @media (max-width: 47.49em) {
+    .piece {
+      padding-block-start: 2rem;
+    }
+
+    h1 {
+      font-size: 1.9rem;
+    }
+
+    .prevnext {
+      grid-template-columns: 1fr;
+      gap: 1.4rem;
+    }
+
+    .prevnext a[rel='next'] {
+      text-align: start;
+    }
+  }
+
+  @media (max-width: 29.99em) {
+    h1 {
+      font-size: 1.75rem;
+    }
+
+    .lede {
+      font-size: 1.1rem;
+    }
+
   }
 </style>

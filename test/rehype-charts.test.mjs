@@ -52,7 +52,30 @@ test('an image-only paragraph with a spec becomes a chart figure carrying its fa
   assert.ok(html.includes('class="chart-link is-highlight" x1="7.273%" x2="4.545%" y1="75%" y2="75%"'));
   assert.ok(html.includes('class="chart-from is-highlight" cx="7.273%" cy="75%"'));
   assert.ok(html.includes('class="chart-to is-highlight" cx="4.545%" cy="75%"'));
-  assert.ok(html.includes('+60.0%') && html.includes('-5.0%'));
+  // one value column (to); the highlighted ring labels its own value, and
+  // every row's title carries both
+  assert.ok(!html.includes('chart-values-from'));
+  assert.ok(html.includes('<title>A (2020): Open +60.0%, Close +50.0%</title>'));
+  assert.ok(html.includes('class="chart-direct" x="7.273%" y="75%" dx="12" dy="0.35em" text-anchor="start">-2.0%'));
+  assert.ok(html.includes('<span class="is-highlight">-5.0%</span>'));
+});
+
+test('a highlighted row that rose labels its ring on the left, away from the dot', () => {
+  writeFileSync(
+    join(dir, 'rises.json'),
+    JSON.stringify({
+      title: 'Rises',
+      subtitle: 'Open and close',
+      narrowSubtitle: 'Close',
+      domain: [0, 40],
+      series: { from: 'Open', to: 'Close' },
+      rows: [{ label: 'C (2022)', from: 10, to: 20, highlight: true }],
+    }),
+  );
+  const html = run({ type: 'root', children: [el('p', {}, [img('rises')])] });
+  assert.ok(html.includes('class="chart-from is-highlight" cx="25%" cy="50%"'));
+  assert.ok(html.includes('class="chart-to is-highlight" cx="50%" cy="50%"'));
+  assert.ok(html.includes('class="chart-direct" x="25%" y="50%" dx="-12" dy="0.35em" text-anchor="end">+10.0%'));
 });
 
 test('the narrow form ranks rows and averages together by their closing value', () => {
