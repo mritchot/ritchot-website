@@ -3,22 +3,30 @@
   "name": "ritchot-website",
   // Newest date supported by the workerd bundled with the pinned wrangler.
   "compatibility_date": "2026-07-08",
-  // The edge collector (src/worker/): serves dist/ through the assets binding
-  // unchanged and records page, feed, and document GETs to D1 in the
-  // background. Schema and dashboard live in the ritchot-stats repo.
+  // The Worker (src/worker/) handles every request that reaches it:
+  //   POST /hit: the page-view beacon. It records the view to D1.
+  //   POST /api/subscribe: the newsletter signup. It adds the address through
+  //     Buttondown's API with the BUTTONDOWN_API_KEY secret and never
+  //     touches D1.
+  //   /courses/ai-literacy/: handed to the course's own Worker (COURSE).
+  //   Everything else: served unchanged from dist/ through the assets binding.
+  // Feed and document GETs, the course's PDFs included, are recorded to D1 in
+  // the background. Schema and dashboard live in the ritchot-stats repo.
   "main": "src/worker/index.ts",
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
     "not_found_handling": "404-page",
     // The Worker runs first so it can see page, feed, and document requests.
-    // Hashed build output, images, fonts, OG images, and the two per-page
-    // fetches are served straight from assets and never invoke it.
-    "run_worker_first": ["/*", "!/_astro/*", "!/images/*", "!/fonts/*", "!/og/*", "!/theme.js", "!/favicon.svg"]
+    // Hashed build output, images, fonts, OG images, the touch icon, and the
+    // two per-page fetches are served straight from assets and never invoke it.
+    "run_worker_first": ["/*", "!/_astro/*", "!/images/*", "!/fonts/*", "!/og/*", "!/theme.js", "!/favicon.svg", "!/apple-touch-icon.png"]
   },
   "vars": {
-    // Rows are recorded only for this hostname, so a preview deployment on
-    // workers.dev never writes into the production table.
+    // Rows are recorded, and /api/subscribe calls Buttondown, only for this
+    // hostname, written in lower case. A preview deployment on workers.dev
+    // therefore never writes into the production table or reaches the
+    // newsletter.
     "SITE_HOST": "ritchot.me"
   },
   // The AI literacy course is its own Worker; requests under
@@ -33,8 +41,25 @@
       // the ritchot-stats repo, which owns the migrations) before merging.
       "database_id": "8b4450e2-029b-4532-8ab9-ca5593348376"
     }
+  ],
+  // Limits for /api/subscribe. Counts are approximate and kept per Cloudflare
+  // location. Each namespace id must be unique within the account. Without a
+  // binding the Worker allows every request.
+  "ratelimits": [
+    // Five posts a minute per reader: the full IPv4 address, or the /64
+    // prefix of an IPv6 address. A refusal answers "limited".
+    { "name": "SUBSCRIBE_LIMIT", "namespace_id": "7301", "simple": { "limit": 5, "period": 60 } },
+    // One call to Buttondown a minute across all readers, on one constant
+    // key, to slow bursts spread over many addresses. Only a valid address
+    // that passed the per-reader limit counts. A refusal answers "fallback",
+    // and the reader finishes on Buttondown's own page.
+    { "name": "SUBSCRIBE_GLOBAL", "namespace_id": "7302", "simple": { "limit": 1, "period": 60 } }
   ]
   // Secret, set in the dashboard or with `wrangler secret put VISITOR_SALT`:
   // a long random string mixed into the daily visitor hash. Without it the
   // Worker serves normally and records nothing.
+  // Secret, set with `wrangler secret put BUTTONDOWN_API_KEY` from this
+  // folder: a Buttondown API key (API, Keys) with write access to
+  // subscribers. Without it /api/subscribe answers "fallback" and the form
+  // posts to Buttondown's own page.
 }

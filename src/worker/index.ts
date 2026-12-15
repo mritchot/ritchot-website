@@ -6,7 +6,9 @@
  *  address is stored. Schema and dashboard live in the ritchot-stats repo.
  *  Requests under /courses/ai-literacy/ go to the course's own Worker through
  *  the COURSE binding; its PDFs are counted here, and its app reports each
- *  route to /hit with its own beacon. */
+ *  route to /hit with its own beacon. POST /api/subscribe is the newsletter
+ *  signup (./subscribe.ts): it adds an address through Buttondown's API and
+ *  never touches D1. */
 import {
   browserOf,
   classify,
@@ -25,6 +27,7 @@ import {
   visitorHash,
   type Kind,
 } from './lib.ts';
+import { handleSubscribe } from './subscribe.ts';
 
 interface Env {
   ASSETS: Fetcher;
@@ -32,6 +35,9 @@ interface Env {
   STATS?: D1Database;
   VISITOR_SALT?: string;
   SITE_HOST?: string;
+  BUTTONDOWN_API_KEY?: string;
+  SUBSCRIBE_LIMIT?: RateLimit;
+  SUBSCRIBE_GLOBAL?: RateLimit;
 }
 
 interface Row {
@@ -53,6 +59,7 @@ export default {
   async fetch(request, env, ctx): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname === '/hit') return hit(request, url, env, ctx);
+    if (url.pathname === '/api/subscribe') return handleSubscribe(request, env);
     const course = isCoursePath(url.pathname);
     const response = course
       ? env.COURSE
