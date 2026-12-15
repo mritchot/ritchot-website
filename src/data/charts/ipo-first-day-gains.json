@@ -1,0 +1,35 @@
+{
+  "title": "Anthropic’s first-day gain sits just under the long-run average",
+  "subtitle": "Gain over IPO price at the open and the close of the first day, major tech IPOs since 1995",
+  "narrowSubtitle": "Gain over IPO price at the first-day close, major tech IPOs since 1995",
+  "domain": [-10, 160],
+  "series": { "from": "Open", "to": "Close" },
+  "axis": [
+    { "value": 0, "label": "IPO price" },
+    { "value": 50, "label": "+50%" },
+    { "value": 100, "label": "+100%" },
+    { "value": 150, "label": "+150%" }
+  ],
+  "rows": [
+    { "label": "Airbnb (2020)", "from": 114.7, "to": 112.8 },
+    { "label": "Netscape (1995)", "from": 153.6, "to": 108.0 },
+    { "label": "Twitter (2013)", "from": 73.5, "to": 72.7 },
+    { "label": "Cerebras (2026)", "from": 89.2, "to": 68.1 },
+    { "label": "Nvidia (1999)", "from": 75.0, "to": 64.1 },
+    { "label": "Tesla (2010)", "from": 11.8, "to": 40.5 },
+    { "label": "Alibaba (2014)", "from": 36.3, "to": 38.1 },
+    { "label": "Amazon (1997)", "from": 62.5, "to": 30.6 },
+    { "label": "Rivian (2021)", "from": 36.9, "to": 29.1 },
+    { "label": "Arm (2023)", "from": 10.0, "to": 24.7 },
+    { "label": "SpaceX (2026)", "from": 11.1, "to": 19.2 },
+    { "label": "Google (2004)", "from": 17.7, "to": 18.0 },
+    { "label": "Anthropic (2026)", "from": 34.3, "to": 17.1, "highlight": true },
+    { "label": "Facebook (2012)", "from": 10.7, "to": 0.6 },
+    { "label": "Uber (2019)", "from": -6.7, "to": -7.6 }
+  ],
+  "referenceKey": "Average first-day gain, all US IPOs in those years",
+  "references": [
+    { "value": 19.0, "label": "1980–2025" },
+    { "value": 64.6, "label": "1999–2000" }
+  ]
+}

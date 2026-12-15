@@ -169,6 +169,364 @@ pre.code-block code {
   text-wrap: pretty;
 }
 
+/* tables: start-aligned inside justified prose, hairline rules, figures
+   right-aligned (rehype-tables marks numeric columns .num). rehype-shy
+   skips tables, so cells carry no soft hyphens. */
+.prose table {
+  inline-size: 100%;
+  border-collapse: collapse;
+  font-size: var(--text--1);
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+  margin-block: 1.6em;
+}
+
+.prose :is(th, td) {
+  text-align: start;
+  vertical-align: top;
+  padding: 0.5em 0.6em;
+  border-block-end: 1px solid var(--line);
+}
+
+.prose th {
+  font-weight: 600;
+  vertical-align: bottom;
+  border-block-end-color: var(--ink-soft);
+}
+
+.prose :is(th, td):first-child {
+  padding-inline-start: 0;
+}
+
+.prose :is(th, td):last-child {
+  padding-inline-end: 0;
+}
+
+.prose :is(th, td).num {
+  text-align: end;
+}
+
+/* body cells stay on one line where the measure allows; headers wrap */
+@media (min-width: 461px) {
+  .prose td {
+    white-space: nowrap;
+  }
+}
+
+/* phones: a table reflows to fit its content. Each row stacks under its
+   first cell, one "label … value" line per remaining cell; the labels come
+   from rehype-tables' data-label, and its ARIA roles keep the table
+   semantics that display:block removes. The header row stays for screen
+   readers only. */
+@media (max-width: 460px) {
+  .prose :is(table, thead, tbody, tr, th, td) {
+    display: block;
+  }
+
+  .prose thead {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .prose tbody {
+    border-block-start: 1px solid var(--ink-soft);
+  }
+
+  .prose tr {
+    padding-block: 0.55em;
+    border-block-end: 1px solid var(--line);
+  }
+
+  /* flow-root: a label that wraps to two lines stays inside its own cell */
+  .prose td {
+    display: flow-root;
+    padding: 0.1em 0;
+    border: 0;
+    text-align: end;
+  }
+
+  .prose td::before {
+    /* the second form keeps the label out of the accessibility tree where
+       supported; older browsers drop it and keep the first */
+    content: attr(data-label);
+    content: attr(data-label) / '';
+    float: inline-start;
+    max-inline-size: 70%;
+    margin-inline-end: 1em;
+    text-align: start;
+    color: var(--ink-soft);
+  }
+
+  .prose td:first-child {
+    text-align: start;
+    font-weight: 600;
+    padding-block-end: 0.25em;
+  }
+
+  .prose td:first-child::before {
+    content: none;
+  }
+}
+
+/* charts (rehype-charts): HTML labels and figures around one SVG plot. Each
+   row is --chart-row tall in every column, so the plot's percentage rows
+   line up with the label rows. Colours come from the tokens, so the chart
+   follows both modes. */
+.prose figure.chart {
+  inline-size: 100%;
+  margin-block: 2em;
+  text-align: start;
+  hyphens: none;
+  -webkit-hyphens: none;
+  --chart-row: 1.6rem;
+  --chart-head: 2.5rem;
+  container: chart / inline-size;
+}
+
+.chart-title {
+  font-weight: 600;
+  line-height: var(--leading-tight);
+}
+
+.chart-subtitle {
+  font-size: var(--text--1);
+  color: var(--ink-soft);
+  line-height: 1.45;
+  margin-block: 0.25em 0.9em;
+}
+
+/* every column shares grid row 1; the band runs behind all of them. The
+   bottom margin holds the axis labels, which hang below the plot. */
+.chart-body {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  column-gap: 0.9rem;
+  font-size: var(--text--1);
+  margin-block-end: 2rem;
+}
+
+.chart-col,
+.chart-plotcol {
+  grid-row: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.chart-band {
+  grid-column: 1 / -1;
+  margin-inline: -0.5rem;
+}
+
+.chart-labels {
+  grid-column: 1;
+}
+
+.chart-plotcol {
+  grid-column: 2;
+}
+
+.chart-values-from {
+  grid-column: 3;
+}
+
+.chart-values-to {
+  grid-column: 4;
+}
+
+.chart-col > span {
+  block-size: var(--chart-row);
+  line-height: var(--chart-row);
+  white-space: nowrap;
+}
+
+.chart-col > .chart-colhead,
+.chart-colhead {
+  block-size: var(--chart-head);
+  line-height: 1.5;
+  align-content: end;
+  color: var(--ink-soft);
+}
+
+.chart-values {
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-soft);
+}
+
+.chart-values .chart-colhead {
+  font-family: var(--font-serif);
+}
+
+.chart-body .is-highlight {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.chart-band .is-highlight {
+  background: var(--surface);
+}
+
+.chart-plot {
+  position: relative;
+  flex: 1;
+}
+
+.chart-plot svg {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  overflow: visible;
+}
+
+.chart-grid {
+  stroke: var(--line);
+  stroke-width: 1px;
+}
+
+.chart-zero {
+  stroke: var(--ink-faint);
+}
+
+.chart-ref {
+  stroke: var(--ink-soft);
+  stroke-width: 1.5px;
+  stroke-dasharray: 5 4;
+}
+
+.chart-axis,
+.chart-reflabel {
+  font-size: 0.7rem;
+  text-anchor: middle;
+  fill: var(--ink-soft);
+}
+
+.chart-reflabel {
+  fill: var(--ink);
+}
+
+.chart-link {
+  stroke: var(--ink-faint);
+  stroke-width: 3px;
+}
+
+/* the ring is filled with its own ground so lines stop at its edge */
+.chart-from {
+  fill: var(--ground);
+  stroke: var(--ink-soft);
+  stroke-width: 1.75px;
+}
+
+.chart-to {
+  fill: var(--ink);
+}
+
+.chart-link.is-highlight {
+  stroke: var(--ai);
+}
+
+.chart-from.is-highlight {
+  fill: var(--surface);
+  stroke: var(--ai);
+}
+
+.chart-to.is-highlight {
+  fill: var(--ai);
+}
+
+/* narrow charts (container query): the dot plot gives way to a ranked list
+   of bars, one value per row */
+.chart-narrow {
+  display: none;
+}
+
+@container chart (max-width: 600px) {
+  .chart-wide {
+    display: none;
+  }
+
+  .chart-narrow {
+    display: block;
+  }
+}
+
+.chart-rank {
+  display: grid;
+  grid-template-columns: 8.6em minmax(0, 1fr) 3.8em;
+  column-gap: 0.5em;
+  font-size: 0.78rem;
+  line-height: 1.6rem;
+  white-space: nowrap;
+}
+
+.chart-rank svg {
+  inline-size: 100%;
+  block-size: 1.6rem;
+  overflow: visible;
+}
+
+.chart-rankvalue {
+  font-style: normal;
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.chart-rank.is-highlight {
+  font-weight: 600;
+  background: var(--surface);
+  margin-inline: -0.5rem;
+  padding-inline: 0.5rem;
+}
+
+.chart-rank.is-average {
+  font-style: italic;
+}
+
+.chart-bar {
+  fill: var(--ink-faint);
+}
+
+.is-highlight .chart-bar {
+  fill: var(--ai);
+}
+
+.is-average .chart-bar {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.5px;
+}
+
+.chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35em 1.25em;
+  margin-block-start: 0.9em;
+  font-size: var(--text--1);
+  color: var(--ink-soft);
+  line-height: 1.45;
+}
+
+.chart-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45em;
+}
+
+.chart-swatch {
+  inline-size: 16px;
+  block-size: 16px;
+  flex: none;
+  overflow: visible;
+}
+
 .prose sup a[data-footnote-ref] {
   text-decoration: none;
   padding-inline: 0.1em;
