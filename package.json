@@ -14,6 +14,7 @@
     "preview": "astro preview",
     "astro": "astro",
     "resume:pdf": "node scripts/resume-pdf.mjs",
+    "newsletter:draft": "node --env-file-if-exists=.env scripts/newsletter-draft.mjs",
     "check:worker": "tsc -p src/worker/tsconfig.json"
   },
   "dependencies": {
