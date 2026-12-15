@@ -1,7 +1,8 @@
-/* ritchot.me theme control (D23). One localStorage key ("theme") holding
+/* ritchot.me theme control. One localStorage key ("theme") holding
    "light" or "dark"; absence means follow the system. Loaded synchronously
-   in <head> so the attribute lands before first paint — no FOUC. With JS
-   off nothing runs: no attribute, no control, pure prefers-color-scheme. */
+   in <head> so the attribute lands before first paint, with no flash of the
+   other theme. With JS off nothing runs: no attribute, no control, pure
+   prefers-color-scheme. */
 (function () {
   'use strict';
   var KEY = 'theme';
@@ -39,31 +40,32 @@
 
   apply(stored(), false);
 
-  /* header control: cycle system → light → dark */
-  var GLYPH = { system: '◐', light: '○', dark: '●' };
+  /* footer control: a click cycles system, light and dark */
+  var NAME = { system: 'Auto', light: 'Light', dark: 'Dark' };
   var NEXT = { system: 'light', light: 'dark', dark: 'system' };
 
+  /* the name starts with the visible words (WCAG 2.5.3) */
   function label(mode) {
-    return 'Theme: ' + mode + '. Activate for ' + NEXT[mode] + '.';
+    return 'Theme: ' + NAME[mode] + '. Activate for ' + NAME[NEXT[mode]] + '.';
   }
 
   document.addEventListener('DOMContentLoaded', function () {
-    // the button is statically reserved in the header (zero layout shift);
+    // the button is statically reserved in the footer (zero layout shift);
     // wiring it up and making it visible is this script's job
     var btn = document.querySelector('.theme-toggle');
     if (!btn) return;
+    var state = btn.querySelector('.theme-state');
     var mode = stored();
-    function set(m) {
+    function set(m, persist) {
       mode = m;
-      apply(m, true);
-      btn.textContent = GLYPH[m];
+      apply(m, persist);
+      state.textContent = NAME[m];
       btn.setAttribute('aria-label', label(m));
-      btn.title = label(m);
     }
     btn.addEventListener('click', function () {
-      set(NEXT[mode]);
+      set(NEXT[mode], true);
     });
-    set(mode);
+    set(mode, false);
     btn.style.visibility = 'visible';
   });
 })();

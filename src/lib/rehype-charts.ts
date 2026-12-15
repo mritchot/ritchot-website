@@ -16,7 +16,9 @@
  * nearly meet still shows both marks. Axis lines are labelled below the plot
  * and dashed reference lines above it; `referenceKey` names them in the
  * legend. The SVG has no viewBox: positions are percentages, so circles and
- * text keep their shape at any width.
+ * text keep their shape at any width. One column beside the plot gives each
+ * row's `to` value; the highlighted row also labels its `from` value at the
+ * ring, and every row carries both values in a hover title.
  *
  * The figure also carries a narrow form that CSS swaps in on phones: one
  * ranked bar per row for the `to` value alone, with each reference average
@@ -155,13 +157,23 @@ function plot(spec: ChartSpec): Element {
       label('chart-reflabel', r.value, '0', '-0.5em', `avg. ${r.value.toFixed(1)}%`),
     );
   }
+  const n = spec.rows.length;
   spec.rows.forEach((r, i) => {
-    const y = share(i + 0.5, spec.rows.length);
+    const y = share(i + 0.5, n);
     const hl = r.highlight ? ['is-highlight'] : [];
+    // the ring's value, on the side away from the dot
+    const out = r.from >= r.to;
     marks.push(
-      h('line', { className: ['chart-link', ...hl], x1: x(r.from), x2: x(r.to), y1: y, y2: y }),
-      ring(x(r.from), y, hl),
-      dot(x(r.to), y, hl),
+      h('g', { className: ['chart-row'] }, [
+        h('title', {}, [text(`${r.label}: ${spec.series.from} ${pct(r.from)}, ${spec.series.to} ${pct(r.to)}`)]),
+        h('rect', { className: ['chart-hit'], x: '0', y: share(i, n), width: '100%', height: share(1, n) }),
+        h('line', { className: ['chart-link', ...hl], x1: x(r.from), x2: x(r.to), y1: y, y2: y }),
+        ring(x(r.from), y, hl),
+        dot(x(r.to), y, hl),
+        ...(r.highlight
+          ? [h('text', { className: ['chart-direct'], x: x(r.from), y, dx: out ? '12' : '-12', dy: '0.35em', textAnchor: out ? 'start' : 'end' }, [text(pct(r.from))])]
+          : []),
+      ]),
     );
   });
 
@@ -246,7 +258,6 @@ export function chartFigure(spec: ChartSpec, img: Element, caption?: Element): E
           column('chart-band', '', rows.map((r) => ({ value: '', highlight: r.highlight }))),
           column('chart-labels', '', rows.map((r) => ({ value: r.label, highlight: r.highlight }))),
           h('div', { className: ['chart-plotcol'] }, [h('span', { className: ['chart-colhead'] }), plot(spec)]),
-          column('chart-values chart-values-from', spec.series.from, rows.map((r) => ({ value: pct(r.from), highlight: r.highlight }))),
           column('chart-values chart-values-to', spec.series.to, rows.map((r) => ({ value: pct(r.to), highlight: r.highlight }))),
         ]),
         legend(spec),

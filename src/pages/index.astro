@@ -10,7 +10,7 @@ const latest = (await sortedWriting()).slice(0, 4);
 const selected = (await sortedProjects())[0];
 ---
 
-<Base title="Michael Ritchot" description="Writing by Michael Ritchot.">
+<Base title="Michael Ritchot" description="Michael Ritchot, AI Lead: writing on AI literacy and learning design, plus projects and a resume.">
   <Hero>
     <WritingList entries={latest} compact slot="latest" />
     {selected && <ProjectCard project={selected} compact slot="project" />}
@@ -18,7 +18,7 @@ const selected = (await sortedProjects())[0];
 </Base>
 
 <style is:global>
-  /* 5c finding 1 / 5d follow-up — the homepage is one true screen on
+  /* The homepage is one true screen on
      desktop WHEN THE COMPOSITION FITS: the body is a min-height-100svh
      flex column (Base), so main stretches to fill the remaining viewport
      and the hero fills main. When the viewport is too short for the
@@ -35,7 +35,7 @@ const selected = (await sortedProjects())[0];
     }
   }
 
-  /* 5d mobile finding: the field runs to the footer boundary — no dead
+  /* mobile: the field runs to the footer boundary, with no dead
      band of bare ground under the last panel */
   @media (max-width: 760px) {
     main#main {

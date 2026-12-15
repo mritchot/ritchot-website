@@ -1,6 +1,6 @@
 /**
  * Knuth–Plass line breaking over measured items — the optimization core of
- * the pretext-justify island (D22). Adapted from the MIT-licensed
+ * the pretext-justify island. Adapted from the MIT-licensed
  * justification-comparison demo shipped inside @chenglou/pretext 0.0.8
  * (pages/demos/justification-comparison.model.ts): same dynamic program,
  * badness curve, and river/tight-space penalties, generalized from

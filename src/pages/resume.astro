@@ -59,6 +59,16 @@ interface Resume {
 const resume = parse(raw) as Resume;
 const { name, contact, summary, competencies, featured, experience, education, certifications } = resume;
 
+// the contents navigator's entries, in page order (ids match the h2s)
+const sections = [
+  { id: 'rs-summary', text: 'Summary' },
+  { id: 'rs-competencies', text: 'Core competencies' },
+  { id: 'rs-featured', text: 'Featured project' },
+  { id: 'rs-experience', text: 'Experience' },
+  { id: 'rs-education', text: 'Education' },
+  { id: 'rs-certifications', text: 'Certifications' },
+];
+
 const personLd = {
   '@context': 'https://schema.org',
   '@type': 'Person',
@@ -71,11 +81,37 @@ const personLd = {
 
 <Base
   title="Resume · Michael Ritchot"
-  description="Resume of Michael Ritchot — international educator in educational technology and AI literacy."
+  description="Resume of Michael Ritchot: international educator in educational technology and AI literacy."
   jsonLd={[personLd]}
+  layout="leaf"
 >
-  <article class="resume">
-    <header class="head">
+  <div class="toc-bar leaf" data-tocbar>
+    <button class="toc-bar-btn" type="button" popovertarget="toc-sheet">
+      <span class="label">Contents</span>
+      <span class="cur"></span>
+    </button>
+  </div>
+  <div id="toc-sheet" class="toc-sheet" popover>
+    <nav aria-label="Contents" data-toc>
+      <ol>
+        {sections.map((s) => <li class="depth-2"><a href={`#${s.id}`}>{s.text}</a></li>)}
+      </ol>
+    </nav>
+  </div>
+
+  <div class="rail-area">
+    <aside class="rail" aria-label="Resume contents">
+      <nav class="contents" aria-label="Contents" data-toc>
+        <p class="label">Contents</p>
+        <ol class="spine">
+          {sections.map((s) => <li class="depth-2"><a href={`#${s.id}`}>{s.text}</a></li>)}
+        </ol>
+      </nav>
+    </aside>
+  </div>
+
+  <article class="resume" data-toc-body>
+    <header class="head" data-toc-start>
       <!-- name is print-only on the web view: the site header carries it -->
       <h1 class="name">{name}</h1>
       <p class="contact">
@@ -102,6 +138,15 @@ const personLd = {
         <a href="/resume.pdf">Download PDF ↓</a>
       </p>
     </header>
+    <!-- contents below the rail band, and where the Popover API is missing -->
+    <details class="toc-inline">
+      <summary class="label">Contents, {sections.length} sections</summary>
+      <nav aria-label="Contents" data-toc>
+        <ol>
+          {sections.map((s) => <li class="depth-2"><a href={`#${s.id}`}>{s.text}</a></li>)}
+        </ol>
+      </nav>
+    </details>
 
     <section aria-labelledby="rs-summary">
       <h2 id="rs-summary">Summary</h2>
@@ -213,14 +258,101 @@ const personLd = {
       }
     </section>
   </article>
+  <div class="toc-end" data-toc-end aria-hidden="true"></div>
 </Base>
 
+<script>
+  import tocTrack from '../islands/toc-track/index';
+
+  try {
+    tocTrack(document);
+  } catch {
+    // the headings still work as plain anchors
+  }
+</script>
+
 <style>
+  /* screen: the resume keeps its measure on the reading grid; from 47.5em it
+     starts at the text column, from 80.75em it may run into the note column,
+     and from 85em the contents rail sits to its left. Print never sees the
+     grid (below), so the PDF is unchanged. */
+  @media screen {
+    .resume {
+      grid-column: full;
+      justify-self: center;
+      inline-size: min(100% - 2 * var(--pad), var(--measure));
+      padding-block-start: 2.5rem;
+    }
+  }
+
+  /* below 47.5em the contents bar and its sheet list take the resume's
+     frame, so they start where the resume text starts */
+  @media screen and (width < 47.5em) {
+    .toc-bar > .toc-bar-btn {
+      grid-column: full;
+      justify-self: center;
+      inline-size: min(100% - 2 * var(--pad), var(--measure));
+    }
+
+    #toc-sheet nav {
+      inline-size: min(100% - 2 * var(--pad), var(--measure));
+    }
+  }
+
+  /* from 47.5em it starts where the text column and contents bar start,
+     and runs right as far as its measure allows */
+  @media screen and (min-width: 47.5em) {
+    .resume {
+      grid-column: text-start / full-end;
+      justify-self: start;
+      inline-size: min(100% - var(--pad), var(--measure));
+    }
+  }
+
+  @media screen and (min-width: 80.75em) {
+    .resume {
+      grid-column: text-start / note-end;
+      justify-self: start;
+      inline-size: 100%;
+    }
+  }
+
+  .rail-area {
+    display: none;
+  }
+
+  @media screen and (min-width: 85em) {
+    .rail-area {
+      display: block;
+      grid-column: rail;
+      grid-row: 1 / span 2;
+      align-self: stretch;
+    }
+
+    .resume {
+      grid-row: 1;
+    }
+
+    .rail {
+      padding-block-start: 2.5rem;
+    }
+  }
+
+  @media print {
+    :global(main.leaf:has(> .resume)) {
+      display: block;
+    }
+
+    .rail-area {
+      display: none;
+    }
+  }
+
   .resume {
     max-width: var(--measure);
   }
 
-  /* print-only name (5b finding 15): the site header already carries it
+  /* print-only name: the site header already carries it
      on the web; screen readers still get it */
   .name {
     position: absolute;
@@ -252,6 +384,33 @@ const personLd = {
     display: none;
   }
 
+  /* On screen each separator sits centered in the gap before its item, so
+     a wrapped line neither ends nor starts with a dot: a dot left of the box
+     is clipped. The wider gap keeps the old spacing of gap, dot, gap. The
+     empty alt text keeps the dot out of screen readers, like the aria-hidden
+     spans that print uses. */
+  @media screen {
+    .contact {
+      column-gap: calc(1rem + 1ch);
+      clip-path: inset(-1em -100vw -1em 0);
+    }
+
+    .contact > [aria-hidden='true'] {
+      display: none;
+    }
+
+    .contact .item {
+      position: relative;
+    }
+
+    .contact .item:not(:first-child)::before {
+      content: '·';
+      content: '·' / '';
+      position: absolute;
+      inset-inline-start: calc(-0.5rem - 1ch);
+    }
+  }
+
   .download {
     font-family: var(--font-mono);
     font-size: var(--text--1);
@@ -266,7 +425,12 @@ const personLd = {
   }
 
   .download a:hover {
-    border-color: var(--signal);
+    border-color: var(--ai);
+  }
+
+  .toc-inline {
+    margin-block-start: 1.6rem;
+    border-block-start: 1px solid var(--line);
   }
 
   section {
@@ -307,7 +471,7 @@ const personLd = {
     content: ' · ';
   }
 
-  /* mobile: one competency per line (5d B1) */
+  /* mobile: one competency per line */
   @media (max-width: 480px) {
     .competencies li {
       display: block;
@@ -318,8 +482,7 @@ const personLd = {
     }
   }
 
-  /* mobile: "Featured project" and the title on separate lines, no dash
-     (5d B2) */
+  /* mobile: "Featured project" and the title on separate lines, no dash */
   @media (max-width: 480px) {
     .fdash {
       display: none;
@@ -353,7 +516,7 @@ const personLd = {
     flex-wrap: wrap;
   }
 
-  /* mobile: org / location / period stack cleanly (5c finding 13) */
+  /* mobile: org / location / period stack cleanly */
   @media (max-width: 480px) {
     .meta {
       flex-direction: column;
@@ -407,7 +570,7 @@ const personLd = {
   }
 
   /* mobile: title / company / date on three lines, company and date
-     hanging at the title's text start past the marker (5d B3) */
+     hanging at the title's text start past the marker */
   @media (max-width: 480px) {
     .certs {
       gap: 0.65rem;
@@ -429,7 +592,7 @@ const personLd = {
     }
   }
 
-  /* --- print: a clean document, hard two-page maximum (§5, 5b G4) --- */
+  /* --- print: a clean document, hard two-page maximum --- */
   @media print {
     .resume {
       max-width: none;
@@ -467,10 +630,10 @@ const personLd = {
       color: #333;
     }
 
-    /* links persist as clickable annotations, colored with the
-       light-mode link color per the 5d ruling */
+    /* links persist as clickable annotations in the light --ai indigo, since
+       the PDF is always light. The PDF generator uses the same color. */
     a[href] {
-      color: #0c6b76;
+      color: #2f5fb3;
       text-decoration: none;
     }
 

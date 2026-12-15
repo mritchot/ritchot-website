@@ -6,6 +6,7 @@ import EmailSubscribe from '../components/EmailSubscribe.astro';
 <Base
   title="Subscribe · ritchot.me"
   description="Follow new writing by email, RSS or Atom."
+  layout="leaf"
 >
   <article class="subscribe prose">
     <h1>Subscribe</h1>
@@ -14,8 +15,8 @@ import EmailSubscribe from '../components/EmailSubscribe.astro';
       pieces arrive as I post them:
     </p>
     <ul class="feeds">
-      <li><a href="/feed.xml">ritchot.me/feed.xml</a> — RSS</li>
-      <li><a href="/atom.xml">ritchot.me/atom.xml</a> — Atom</li>
+      <li><span class="k">RSS:</span> <a href="/feed.xml">ritchot.me/feed.xml</a></li>
+      <li><span class="k">Atom:</span> <a href="/atom.xml">ritchot.me/atom.xml</a></li>
     </ul>
     <EmailSubscribe />
   </article>
@@ -23,20 +24,40 @@ import EmailSubscribe from '../components/EmailSubscribe.astro';
 
 <style>
   .subscribe {
-    max-width: var(--measure);
+    padding-block-start: 4rem;
   }
 
+  /* Display: the line height and tracking of the other page titles */
   h1 {
+    font-size: 2.4rem;
+    line-height: 1.15;
+    letter-spacing: -0.01em;
     margin-block-end: 1.5rem;
   }
 
   .feeds {
     font-family: var(--font-mono);
-    font-size: var(--text--1);
+    font-size: 0.8rem;
     list-style: none;
+    padding: 0.9rem 0;
     display: grid;
     gap: 0.5rem;
-    border: 1px solid var(--line);
-    padding: 1rem 1.25rem;
+    border-block: 1px solid var(--line);
+  }
+
+  .feeds .k {
+    display: inline-block;
+    min-inline-size: 6ch;
+    color: var(--ink-soft);
+  }
+
+  @media (max-width: 47.49em) {
+    .subscribe {
+      padding-block-start: 2rem;
+    }
+
+    h1 {
+      font-size: 1.9rem;
+    }
   }
 </style>

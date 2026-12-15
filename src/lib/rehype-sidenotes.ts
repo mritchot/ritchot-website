@@ -58,7 +58,7 @@ export default function rehypeSidenotes() {
     if (!section) return;
 
     // iOS renders the bare return arrow (U+21A9) as emoji; the variation
-    // selector U+FE0E forces text presentation everywhere (5c finding 8)
+    // selector U+FE0E forces text presentation everywhere
     const fixBackrefs = (node: Parent): void => {
       for (const child of node.children as RootContent[]) {
         if (!isElement(child)) continue;
@@ -116,7 +116,8 @@ export default function rehypeSidenotes() {
               node: {
                 type: 'element',
                 tagName: 'small',
-                properties: { className: ['sidenote'] },
+                // popover: the narrow-screen sheet (islands/piece opens it)
+                properties: { className: ['sidenote'], popover: 'auto', tabIndex: -1, role: 'note' },
                 children: [
                   {
                     type: 'element',

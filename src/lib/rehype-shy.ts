@@ -1,7 +1,7 @@
 /**
  * Rehype plugin: bake en-US soft hyphens (U+00AD) into prose text at build
  * time. The CSS baseline breaks at them via `hyphens: manual`, and the
- * pretext-justify island (D22) reads the same marks as its hyphenation
+ * pretext-justify island reads the same marks as its hyphenation
  * candidates, so baseline and enhanced rendering share one set of break
  * opportunities. Headings, code, links, footnote refs, tables, and the sidenote
  * copies (already `hyphens: none`) are left untouched; the feeds strip the

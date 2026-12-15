@@ -1,6 +1,5 @@
 ---
-import TypeBadge from './TypeBadge.astro';
-import { urlOf, formatDate, type Writing } from '../lib/writing';
+import { urlOf, formatShortDate, type Writing } from '../lib/writing';
 import { readingTime } from '../lib/reading-time';
 
 interface Props {
@@ -20,11 +19,7 @@ const { entries, compact = false } = Astro.props;
           {entry.data.title}
         </a>
         <p class="meta">
-          <span>{formatDate(entry.data.date)}</span>
-          <span aria-hidden="true">·</span>
-          <TypeBadge type={entry.data.type} />
-          <span aria-hidden="true">·</span>
-          <span>{readingTime(entry.body ?? '')} min read</span>
+          {formatShortDate(entry.data.date)} · {readingTime(entry.body ?? '')} min
         </p>
       </li>
     ))
@@ -49,7 +44,7 @@ const { entries, compact = false } = Astro.props;
   .title:hover {
     text-decoration: underline;
     text-decoration-thickness: 1px;
-    text-decoration-color: var(--signal);
+    text-decoration-color: var(--ai);
   }
 
   .meta {
@@ -63,7 +58,7 @@ const { entries, compact = false } = Astro.props;
     flex-wrap: wrap;
   }
 
-  /* mobile: date / type / reading time on three lines (5c finding 12) */
+  /* mobile: date / type / reading time on three lines */
   @media (max-width: 480px) {
     .meta {
       flex-direction: column;
@@ -86,6 +81,6 @@ const { entries, compact = false } = Astro.props;
 
   .compact .meta {
     margin-block-start: 0.2rem;
-    font-size: 0.7rem;
+    font-size: 0.72rem;
   }
 </style>

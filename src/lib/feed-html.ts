@@ -11,10 +11,11 @@
  * the page's own permalink — feed readers handle relative references
  * unreliably. Page HTML is untouched. */
 export function feedHtml(html: string, site: URL | string, pageUrl: string): string {
-  // The copies are build-generated with exactly this shape, and the corpus
-  // holds no raw <small>, so the non-greedy match cannot end early.
+  // The copies are build-generated (class first, then popover attributes),
+  // and the corpus holds no raw <small>, so the non-greedy match cannot end
+  // early.
   const stripped = chartsToImages(html)
-    .replace(/<small class="sidenote">[\s\S]*?<\/small>/g, '')
+    .replace(/<small class="sidenote"[^>]*>[\s\S]*?<\/small>/g, '')
     .replaceAll('\u00ad', '');
   return absolutizeHtml(stripped, site, pageUrl);
 }

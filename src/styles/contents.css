@@ -1,0 +1,257 @@
+/* Contents navigator, shared by essays and the resume.
+ *
+ * From 85em the .rail holds the contents list (ol.spine), which sticks. The rule
+ * under its label fills with indigo as the reader moves through the whole
+ * piece, and the current entry carries an indigo bar on the spine; both
+ * are set by src/islands/toc-track. Below
+ * 85em a fixed bar names the current section and opens the list in a
+ * popover sheet; essays and the resume also carry a <details> list for
+ * browsers without the Popover API. None of it prints.
+ */
+
+.contents > .label {
+  position: relative;
+  padding-block-end: 0.45rem;
+  border-block-end: 1px solid var(--line);
+  margin-block-end: 0.7rem;
+}
+
+/* progress through the whole piece, the same edge as the contents bar's
+   (toc-track sets --progress every frame, so no transition) */
+.contents > .label::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: -1px;
+  block-size: 2px;
+  background: var(--ai);
+  transform-origin: left;
+  transform: scaleX(var(--progress, 0));
+}
+
+.spine,
+.toc-inline ol,
+.toc-sheet ol {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.spine {
+  position: relative;
+  border-inline-start: 1px solid var(--line);
+}
+
+/* the current entry: an indigo bar over the hairline */
+.spine a {
+  margin-inline-start: -1px;
+}
+
+.spine a[aria-current='location'] {
+  box-shadow: inset 2px 0 0 var(--ai);
+}
+
+[data-toc] a {
+  display: block;
+  padding: 0.3rem 0 0.3rem 0.85rem;
+  font-size: 0.8rem;
+  line-height: 1.35;
+  color: var(--ink-soft);
+  text-decoration: none;
+  transition: color 120ms ease-out;
+}
+
+[data-toc] .depth-3 a {
+  padding-inline-start: 1.6rem;
+  font-size: 0.76rem;
+}
+
+[data-toc] a:hover {
+  color: var(--ink);
+}
+
+[data-toc] a[aria-current='location'] {
+  color: var(--ink);
+}
+
+/* the rail scrolls, which clips an outset ring; draw it inside */
+[data-toc] a:focus-visible {
+  outline-offset: -2px;
+}
+
+/* --- contents disclosure (below XL, and the no-JS path) --- */
+
+.toc-inline {
+  border-block-end: 1px solid var(--line);
+}
+
+.toc-inline summary {
+  cursor: pointer;
+  padding-block: 0.75rem;
+}
+
+.toc-inline ol {
+  padding-block-end: 0.9rem;
+}
+
+.toc-inline a {
+  padding-inline-start: 0;
+  padding-block: 0.75rem;
+}
+
+.toc-inline .depth-3 a {
+  padding-inline-start: 0.85rem;
+}
+
+/* --- contents bar and sheet (below XL, with JS) --- */
+
+.toc-bar {
+  position: fixed;
+  inset-block-start: 0;
+  inset-inline: 0;
+  z-index: 20;
+  block-size: 2.75rem;
+  background: var(--ground);
+  border-block-end: 1px solid var(--line);
+  align-items: center;
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity 160ms ease-out, visibility 0s linear 160ms;
+}
+
+/* progress through the whole piece along the bar's bottom edge */
+.toc-bar::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: -1px;
+  block-size: 2px;
+  background: var(--ai);
+  transform-origin: left;
+  transform: scaleX(var(--progress, 0));
+}
+
+.toc-bar.on {
+  visibility: visible;
+  opacity: 1;
+  transition: opacity 160ms ease-out;
+}
+
+.toc-bar-btn {
+  align-self: stretch;
+  display: flex;
+  gap: 0.75rem;
+  min-inline-size: 0;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--ink);
+  cursor: pointer;
+  text-align: start;
+  align-items: center;
+}
+
+.toc-bar-btn .cur {
+  font-family: var(--font-serif);
+  font-size: 0.85rem;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* hidden until opened; two rules so a browser without popover support
+   never shows it (the <details> above is that browser's contents) */
+.toc-sheet {
+  display: none;
+}
+
+.toc-sheet:popover-open {
+  display: block;
+}
+
+.toc-sheet {
+  position: fixed;
+  inset: 2.75rem 0 auto 0;
+  margin: 0;
+  inline-size: auto;
+  max-block-size: 70dvh;
+  overflow: auto;
+  padding: 0.5rem 0 1rem;
+  background: var(--ground);
+  color: var(--ink);
+  border: 0;
+  border-block-end: 1px solid var(--line);
+  box-shadow: 0 0.75rem 1.5rem color-mix(in srgb, var(--ink) 10%, transparent);
+}
+
+/* the list sits over the text column, which is centered below XL */
+.toc-sheet nav {
+  inline-size: min(100% - 2 * var(--pad), var(--measure-text));
+  margin-inline: auto;
+}
+
+.toc-sheet ol {
+  max-inline-size: var(--measure-text);
+}
+
+/* the rail's list: a hairline spine, ink for the current entry with an
+   indigo bar on the spine */
+.toc-sheet ol {
+  border-inline-start: 1px solid var(--line);
+}
+
+.toc-sheet a {
+  min-block-size: 2.75rem;
+  margin-inline-start: -1px;
+  padding-inline-start: 0.85rem;
+  padding-block: 0.75rem;
+  font-size: 0.9rem;
+}
+
+.toc-sheet a[aria-current='location'] {
+  color: var(--ink);
+  box-shadow: inset 2px 0 0 var(--ai);
+}
+
+:root:has(.toc-bar) {
+  scroll-padding-block-start: 3.75rem;
+}
+
+@media screen and (min-width: 85em) {
+  /* the rail runs the height of its area; only the contents list in it
+     sticks and scrolls, so the meta above it leaves with the title and
+     another page's rail keeps its overflow visible */
+  .rail:has(> .contents) {
+    block-size: 100%;
+  }
+
+  .rail > .contents {
+    position: sticky;
+    inset-block-start: 2rem;
+    max-block-size: calc(100dvh - 4rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+
+  .toc-inline,
+  .toc-bar,
+  .toc-sheet,
+  .toc-sheet:popover-open {
+    display: none;
+  }
+
+  :root:has(.toc-bar) {
+    scroll-padding-block-start: 2rem;
+  }
+}
+
+@media print {
+  .rail,
+  .toc-inline,
+  .toc-bar,
+  .toc-sheet,
+  .toc-sheet:popover-open {
+    display: none;
+  }
+}

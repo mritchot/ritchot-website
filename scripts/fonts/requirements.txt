@@ -1,0 +1,12 @@
+# Font tooling for build-serif.sh, pinned by version and wheel hash. The script
+# installs it with: pip install --only-binary=:all: --require-hashes -r
+# Hashes come from PyPI's JSON API for each release. They cover the wheels a
+# macOS arm64 CPython 3.14 can install, plus any pure-Python wheel:
+#   fonttools: cp314-cp314-macosx_10_15_universal2, then py3-none-any
+#   brotli: cp314-cp314-macosx_10_15_universal2 (the release has no pure-Python wheel)
+# Another Python version or platform needs its own wheel hashes added here.
+fonttools==4.69.1 \
+    --hash=sha256:10a0effa186298c2ad6f5e743d85387b7ccee3692d57c5c8a33258177f07fb8e \
+    --hash=sha256:20e9dfac71694d9eeae48bb53c877bdf43b914794d69a769940728a1929cc835
+brotli==1.2.1 \
+    --hash=sha256:b8b2fc7901b31d5885f26521cf2d74feccdc126a272ba1d879b7545bb25468bc

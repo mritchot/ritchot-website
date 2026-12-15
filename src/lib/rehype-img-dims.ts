@@ -1,7 +1,7 @@
 /**
  * Rehype plugin: stamp intrinsic width/height onto site-local images
- * (`/images/…`, `/docs/…`). Content images bypass the asset pipeline —
- * the format ruling (5c: no WebP/AVIF) serves originals from public/ —
+ * (`/images/…`, `/docs/…`). Content images bypass the asset pipeline
+ * (the format rule, no WebP/AVIF, serves originals from public/),
  * so the dimensions that reserve layout space (CLS 0) are read from the
  * files at build time; `img { height: auto }` then preserves the ratio
  * at every width.
