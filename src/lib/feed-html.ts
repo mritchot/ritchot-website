@@ -13,10 +13,24 @@
 export function feedHtml(html: string, site: URL | string, pageUrl: string): string {
   // The copies are build-generated with exactly this shape, and the corpus
   // holds no raw <small>, so the non-greedy match cannot end early.
-  const stripped = html
+  const stripped = chartsToImages(html)
     .replace(/<small class="sidenote">[\s\S]*?<\/small>/g, '')
     .replaceAll('\u00ad', '');
   return absolutizeHtml(stripped, site, pageUrl);
+}
+
+/** rehype-charts figures are styled entirely by site CSS, which feed readers
+ * never load; each goes back to the PNG it replaced, keeping any caption.
+ * The attribute values are already HTML-escaped by the page serializer, so
+ * they are reused verbatim. A chart figure holds no nested <figure>. */
+function chartsToImages(html: string): string {
+  return html.replace(
+    /<figure class="chart"[^>]*?\sdata-fallback-src="([^"]*)"[^>]*?\sdata-fallback-alt="([^"]*)"[^>]*>([\s\S]*?)<\/figure>/g,
+    (_, src: string, alt: string, inner: string) => {
+      const caption = /<figcaption>[\s\S]*?<\/figcaption>/.exec(inner)?.[0] ?? '';
+      return `<figure><img src="${src}" alt="${alt}">${caption}</figure>`;
+    },
+  );
 }
 
 /** XML-escapes text for element and attribute context. One unescaped `&`

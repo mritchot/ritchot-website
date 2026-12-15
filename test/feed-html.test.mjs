@@ -16,6 +16,19 @@ test('strips the injected sidenote copy, keeps the endnote text', () => {
   assert.equal(out.match(/The note\./g).length, 1);
 });
 
+test('a chart figure goes back to its PNG, absolutized, keeping the caption', () => {
+  const html =
+    '<p>Before.</p><figure class="chart" role="img" aria-label="A &#x22;b&#x22;" ' +
+    'data-fallback-src="/images/writing/x.png" data-fallback-alt="A &#x22;b&#x22;">' +
+    '<div class="chart-title">T</div><svg viewBox="0 0 1 1"><rect></rect></svg>' +
+    '<figcaption>Cap</figcaption></figure><p>After.</p>';
+  assert.equal(
+    feedHtml(html, SITE, PAGE),
+    '<p>Before.</p><figure><img src="https://ritchot.me/images/writing/x.png" alt="A &#x22;b&#x22;">' +
+      '<figcaption>Cap</figcaption></figure><p>After.</p>',
+  );
+});
+
 test('strips a sidenote copy whose content spans lines and elements', () => {
   const html = '<p>x<small class="sidenote"><sup>1</sup> a\n<a href="/y">b</a> c</small>y</p>';
   assert.equal(feedHtml(html, SITE, PAGE), '<p>xy</p>');

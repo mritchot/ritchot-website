@@ -1,13 +1,6 @@
 ---
 title: "AI Literacy for the Modern Workforce"
 period: "2026"
-stack:
-  - React
-  - TypeScript
-  - Vite
-  - Tailwind CSS
-  - Recharts
-  - xAPI event taxonomy
 links:
   live: "https://ritchot.me/courses/ai-literacy/"
   repo: "https://github.com/mritchot/ai-literacy-platform"

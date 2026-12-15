@@ -3,7 +3,7 @@
  * time. The CSS baseline breaks at them via `hyphens: manual`, and the
  * pretext-justify island (D22) reads the same marks as its hyphenation
  * candidates, so baseline and enhanced rendering share one set of break
- * opportunities. Headings, code, links, footnote refs, and the sidenote
+ * opportunities. Headings, code, links, footnote refs, tables, and the sidenote
  * copies (already `hyphens: none`) are left untouched; the feeds strip the
  * marks on output.
  */
@@ -16,6 +16,9 @@ const { hyphenateSync } = hyphen;
 const SKIP = new Set([
   'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
   'pre', 'code', 'a', 'sup', 'small', 'script', 'style',
+  // table cells are short and start-aligned; a soft hyphen there only splits
+  // names such as "Face-book" in narrow columns
+  'table',
 ]);
 
 export default function rehypeShy() {
