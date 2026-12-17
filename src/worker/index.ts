@@ -8,8 +8,7 @@
  *  the COURSE binding; its PDFs are counted here, and its app reports each
  *  route to /hit with its own beacon. POST /api/subscribe is the newsletter
  *  signup (./subscribe.ts): it adds an address through Buttondown's API and
- *  never touches D1. Its global gate is the SubscribeGate Durable Object
- *  (./gate.ts), which this module must export. */
+ *  never touches D1. */
 import {
   browserOf,
   classify,
@@ -30,8 +29,6 @@ import {
 } from './lib.ts';
 import { handleSubscribe } from './subscribe.ts';
 
-export { SubscribeGate } from './gate.ts';
-
 interface Env {
   ASSETS: Fetcher;
   COURSE?: Fetcher;
@@ -40,7 +37,6 @@ interface Env {
   SITE_HOST?: string;
   BUTTONDOWN_API_KEY?: string;
   SUBSCRIBE_LIMIT?: RateLimit;
-  SUBSCRIBE_GATE?: DurableObjectNamespace;
 }
 
 interface Row {
