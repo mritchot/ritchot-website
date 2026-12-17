@@ -643,7 +643,7 @@ const personLd = {
 
     /* sized against the contact line's own type, so the header keeps its
        proportions at whatever root size the PDF fit settles on */
-    .contact svg {
+    .contact :global(svg) {
       inline-size: 1.65em;
       block-size: 1.65em;
     }
