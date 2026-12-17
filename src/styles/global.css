@@ -112,6 +112,13 @@ a:hover {
   font-variant-numeric: lining-nums;
 }
 
+/* list items set ragged right: pretext-justify evens only paragraphs, and the
+   browser's own justification leaves wide gaps in short items. Endnotes keep
+   their justified paragraphs. */
+.prose li:not(.footnotes li) {
+  text-align: start;
+}
+
 /* list markers keep the UA's tabular lining figures. A rule of its own: a
    browser without ::marker drops only this rule, not a whole list. */
 .prose li::marker {
