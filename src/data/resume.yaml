@@ -86,6 +86,13 @@ featured:
       for comparable Level-3 e-learning.
 
 experience:
+  # webOnly: shown on the /resume/ page only; print and resume.pdf hide it
+  - title: AI Lead
+    org: Undisclosed
+    location: Hong Kong
+    period: From July 2027
+    webOnly: true
+    bullets: []
   - title: MYP Design Teacher
     org: Stamford American International School Singapore
     location: Singapore
