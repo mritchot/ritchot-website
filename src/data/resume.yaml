@@ -88,9 +88,9 @@ featured:
 experience:
   # webOnly: shown on the /resume/ page only; print and resume.pdf hide it
   - title: AI Lead
-    org: To Be Announced
+    org: International school
     location: Hong Kong
-    period: July 2027
+    period: From July 2027
     webOnly: true
     bullets: []
   - title: MYP Design Teacher
