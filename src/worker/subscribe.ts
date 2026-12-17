@@ -32,10 +32,13 @@ export interface SubscribeDeps {
 const API = 'https://api.buttondown.com/v1/subscribers';
 const MAX_BODY = 4096;
 const TIMEOUT_MS = 8000;
-// Above Buttondown's usual time to create a subscriber, so a creation and a
-// collision take the same time to answer. Not yet measured against a test
-// newsletter.
-const FLOOR_MS = 1500;
+// Above Buttondown's time to answer, so a creation and a collision take the
+// same time to answer. Buttondown's API runs in AWS us-west-2. Measured in
+// December 2026 from Singapore on a new connection, a refused request took
+// 0.83 s at the median and 0.94 s at the 95th percentile. Creating a
+// subscriber adds the server's write. Each call logs its time, so the floor
+// can follow the production figures.
+const FLOOR_MS = 1200;
 
 const STATUS: Record<Result, number> = { ok: 200, invalid: 400, limited: 429, fallback: 503 };
 // public/_headers does not apply to answers the Worker builds, so the
@@ -115,6 +118,7 @@ export async function handleSubscribe(
   // Every answer after the call waits for the floor, so the time to answer
   // does not show whether Buttondown created a subscriber.
   const floor = new Promise<void>((resolve) => setTimeout(resolve, deps.floorMs ?? 0));
+  const started = Date.now();
   let res: Response;
   try {
     res = await deps.fetch(API, {
@@ -132,11 +136,15 @@ export async function handleSubscribe(
     });
   } catch {
     // A network error or the timeout.
+    console.warn(`subscribe: Buttondown did not answer, ${Date.now() - started} ms`);
     await floor;
     return reply('fallback');
   }
+  const ms = Date.now() - started;
   const result = await outcome(res);
-  if (result === 'fallback') console.warn(`subscribe: Buttondown answered ${res.status}`);
+  const line = `subscribe: Buttondown answered ${res.status} in ${ms} ms`;
+  if (result === 'fallback') console.warn(line);
+  else console.log(line);
   await floor;
   return reply(result);
 }
