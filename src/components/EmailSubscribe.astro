@@ -1,14 +1,19 @@
 ---
 /**
- * Email signup. A plain form post: the reader finishes on Buttondown's own
- * page, which may ask for a CAPTCHA, so it must never be sent with fetch.
+ * Email signup. With JS the form posts to the site's own /api/subscribe
+ * (src/worker/subscribe.ts), which adds the address through Buttondown's
+ * API, so the reader stays here: the button's label gives way to a spinning
+ * ring, which closes into a tick when the endpoint answers "ok". When
+ * the endpoint cannot finish (no key, Buttondown down, its firewall wants a
+ * CAPTCHA), the form falls back to a plain post to Buttondown's own page,
+ * which is also the no-JS path. A second press while busy sends nothing.
  */
 import { NEWSLETTER_ENDPOINT } from '../lib/newsletter';
 ---
 
 <section class="email-sub" aria-labelledby="email-sub-h">
   <h2 id="email-sub-h">Email</h2>
-  <p>Subscribe for free to hear when I publish something new.</p>
+  <p>Subscribe for free to my newsletter.</p>
   <form method="post" action={NEWSLETTER_ENDPOINT}>
     <label for="email-sub-input">Email address</label>
     <input
@@ -18,11 +23,106 @@ import { NEWSLETTER_ENDPOINT } from '../lib/newsletter';
       required
       autocomplete="email"
       placeholder="you@example.com"
+      aria-describedby="email-sub-msg"
     />
     <input type="hidden" name="embed" value="1" />
-    <button type="submit">Subscribe</button>
+    <button type="submit">
+      <span class="btn-label">Subscribe</span>
+      <svg class="mark" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+        <circle class="ring" cx="10" cy="10" r="8" pathLength="100"></circle>
+        <path class="tick" d="M6.3 10.3l2.6 2.6 4.9-5.2" pathLength="100"></path>
+      </svg>
+    </button>
+    <p class="msg" id="email-sub-msg" role="status"></p>
   </form>
 </section>
+
+<script>
+  type Result = 'ok' | 'invalid' | 'limited' | 'fallback';
+
+  const MESSAGES: Partial<Record<Result, string>> = {
+    // read out by screen readers only; on screen the tick shows it
+    ok: 'If this address is new to the list, a confirmation email is on its way.',
+    invalid: "That address doesn't look right. Check it and try again.",
+    limited: 'Too many tries. Wait a minute and try again.',
+  };
+
+  const form = document.querySelector<HTMLFormElement>('.email-sub form');
+  const input = form?.querySelector<HTMLInputElement>('input[type="email"]');
+  const button = form?.querySelector('button');
+  const msg = form?.querySelector<HTMLElement>('.msg');
+
+  async function send(data: FormData): Promise<Result> {
+    try {
+      const res = await fetch('/api/subscribe', {
+        method: 'POST',
+        body: data,
+        headers: { accept: 'application/json' },
+        signal: AbortSignal.timeout(12000),
+      });
+      const body = (await res.json()) as { result?: Result };
+      return body.result && Object.hasOwn(MESSAGES, body.result) ? body.result : 'fallback';
+    } catch {
+      return 'fallback';
+    }
+  }
+
+  if (form && input && button && msg) {
+    const say = (text: string, tone?: 'error' | 'quiet') => {
+      msg.textContent = text;
+      if (tone) msg.dataset.tone = tone;
+      else delete msg.dataset.tone;
+    };
+    const reset = () => {
+      delete button.dataset.state;
+      delete button.dataset.settled;
+      button.removeAttribute('aria-busy');
+    };
+
+    // submit fires only for an address that passed the browser's check
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (button.dataset.state) return;
+      button.dataset.state = 'busy';
+      button.setAttribute('aria-busy', 'true');
+      input.removeAttribute('aria-invalid');
+      say('');
+      // the ring turns at least once, so the answer never flickers past
+      const [result] = await Promise.all([send(new FormData(form)), new Promise((r) => setTimeout(r, 600))]);
+
+      if (result === 'ok') {
+        button.dataset.state = 'done';
+        button.removeAttribute('aria-busy');
+        setTimeout(() => {
+          if (button.dataset.state === 'done') button.dataset.settled = '';
+        }, 400);
+        say(MESSAGES.ok!, 'quiet');
+      } else if (result === 'fallback') {
+        // Buttondown's own page finishes the signup, CAPTCHA included
+        HTMLFormElement.prototype.submit.call(form);
+      } else {
+        reset();
+        if (result === 'invalid') input.setAttribute('aria-invalid', 'true');
+        say(MESSAGES[result]!, 'error');
+        input.focus();
+      }
+    });
+
+    // a new address after a signup can be sent too
+    input.addEventListener('input', () => {
+      if (button.dataset.state !== 'done') return;
+      reset();
+      say('');
+    });
+
+    // back from Buttondown's page: the restored form is ready to send again
+    addEventListener('pageshow', (e) => {
+      if (!e.persisted) return;
+      reset();
+      say('');
+    });
+  }
+</script>
 
 <style>
   p {
@@ -30,8 +130,6 @@ import { NEWSLETTER_ENDPOINT } from '../lib/newsletter';
   }
 
   .email-sub {
-    border: 1px solid var(--line);
-    padding: 1.3rem 1.5rem 1.4rem;
     margin-block-start: 2.5rem;
   }
 
@@ -64,13 +162,14 @@ import { NEWSLETTER_ENDPOINT } from '../lib/newsletter';
     font: inherit;
     color: var(--ink);
     background: var(--ground);
-    border: 1px solid var(--line);
+    /* the field's only edge, so it meets 3:1 against the ground */
+    border: 1px solid var(--ink-faint);
     padding: 0.45rem 0.7rem;
   }
 
-  input:focus-visible {
-    outline: 2px solid var(--vermilion);
-    outline-offset: 2px;
+  input::placeholder {
+    color: var(--ink-soft);
+    opacity: 1;
   }
 
   button {
@@ -81,9 +180,130 @@ import { NEWSLETTER_ENDPOINT } from '../lib/newsletter';
     border: 1px solid var(--line);
     padding: 0.45rem 1rem;
     cursor: pointer;
+    position: relative;
+    transition:
+      background-color 120ms ease-out,
+      border-color 120ms ease-out,
+      transform 80ms ease-out;
   }
 
   button:hover {
-    border-color: var(--signal);
+    border-color: var(--ai);
+  }
+
+  button:active {
+    transform: translateY(1px);
+    background: var(--line);
+  }
+
+  /* the label keeps the button's width and its accessible name while the
+     ring stands in for it */
+  .btn-label {
+    transition: opacity 120ms ease-out;
+  }
+
+  .mark {
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    inline-size: 1.2em;
+    block-size: 1.2em;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    stroke-linecap: square;
+    opacity: 0;
+    transition: opacity 120ms ease-out;
+  }
+
+  button[data-state] {
+    cursor: progress;
+  }
+
+  button[data-state] .btn-label {
+    opacity: 0;
+  }
+
+  button[data-state] .mark {
+    opacity: 1;
+  }
+
+  /* busy: a quarter ring spins; done: it closes as it turns, then a tick
+     draws inside; once closed the turn is invisible and stops */
+  .ring {
+    stroke-dasharray: 100;
+    stroke-dashoffset: 72;
+    transform-box: fill-box;
+    transform-origin: center;
+    transition: stroke-dashoffset 320ms cubic-bezier(0.65, 0, 0.35, 1);
+  }
+
+  button[data-state='busy'] .ring,
+  button[data-state='done'] .ring {
+    animation: spin 750ms linear infinite;
+  }
+
+  button[data-state='done'] .ring {
+    stroke-dashoffset: 0;
+  }
+
+  /* set 400ms after done, once the ring has closed */
+  button[data-settled] .ring {
+    animation: none;
+  }
+
+  .tick {
+    stroke-dasharray: 100;
+    stroke-dashoffset: 100;
+  }
+
+  button[data-state='done'] .tick {
+    stroke-dashoffset: 0;
+    transition: stroke-dashoffset 240ms ease-out 320ms;
+  }
+
+  button[data-state='done'] {
+    cursor: default;
+  }
+
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  /* the answer, on its own row under the field */
+  .msg {
+    flex-basis: 100%;
+    margin: 0;
+    font-family: var(--font-mono);
+    font-size: var(--text--1);
+    color: var(--ink-soft);
+  }
+
+  /* empty, it leaves the layout but stays in the accessibility tree, so a
+     screen reader is already watching it when the answer arrives */
+  .msg:empty {
+    position: absolute;
+  }
+
+  /* the success line is for screen readers; the tick shows it on screen */
+  .msg[data-tone='quiet'] {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .msg[data-tone='error'] {
+    color: var(--ink);
+  }
+
+  /* focus takes the site's accent outline, so this darker hairline marks
+     the invalid state alone */
+  input[aria-invalid='true'] {
+    border-color: var(--ink);
   }
 </style>

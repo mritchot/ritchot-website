@@ -30,7 +30,9 @@ import {
 } from './lib/page-balance.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const PORT = 4322;
+// the preview binds 127.0.0.1 so that another server on this port fails the
+// run loudly; set RESUME_PDF_PORT when 4322 is taken
+const PORT = Number(process.env.RESUME_PDF_PORT ?? 4322);
 
 /** SHA-256 of page-balance.mjs's shared region — everything below its header.
  *
@@ -117,7 +119,7 @@ console.log('building…');
 execSync('npx astro build', { cwd: root, stdio: 'inherit' });
 
 console.log('serving dist…');
-const server = spawn('npx', ['astro', 'preview', '--port', String(PORT)], {
+const server = spawn('npx', ['astro', 'preview', '--port', String(PORT), '--host', '127.0.0.1'], {
   cwd: root,
   stdio: 'pipe',
 });
@@ -142,12 +144,12 @@ try {
       // from there is not this build, so stop rather than print a stranger
       if (seen.includes('is in use')) {
         clearTimeout(timer);
-        fail(`port ${PORT} is already in use — is another astro dev or preview running?`);
+        fail(`port ${PORT} is already in use; stop the server on it or set RESUME_PDF_PORT to a free port`);
         return;
       }
       // match the ready banner's full origin, not bare digits: the digits
       // alone also appear in the port-conflict warning
-      if (seen.includes(`http://localhost:${PORT}/`)) {
+      if (seen.includes(`http://127.0.0.1:${PORT}/`)) {
         clearTimeout(timer);
         resolve();
       }
@@ -162,7 +164,7 @@ try {
     });
   });
 
-  const url = `http://localhost:${PORT}/resume/`;
+  const url = `http://127.0.0.1:${PORT}/resume/`;
 
   // belt over the banner match: the page itself must answer before we print
   for (let i = 0; ; i += 1) {

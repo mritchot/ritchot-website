@@ -1,7 +1,7 @@
 ---
 import Base from '../../layouts/Base.astro';
-import ProjectCard from '../../components/ProjectCard.astro';
-import { sortedProjects } from '../../lib/projects';
+import { sortedProjects, urlOf } from '../../lib/projects';
+import { externalAttrs } from '../../lib/rehype-external-links';
 
 const projects = await sortedProjects();
 ---
@@ -9,22 +9,71 @@ const projects = await sortedProjects();
 <Base
   title="Projects · ritchot.me"
   description="Selected work: learning products, personal tools, and the systems behind them."
+  layout="leaf"
 >
-  <h1>Projects</h1>
-  <div class="cards">
-    {projects.map((project) => <ProjectCard project={project} />)}
+  <div class="index span">
+    <h1>Projects</h1>
+    <p class="count label">{projects.length} projects</p>
+    <div class="group span">
+      <hr class="group-rule" />
+      <ol class="rows span">
+        {
+          projects.map((project) => {
+            const { title, summary, period, links } = project.data;
+            return (
+              <li class="row span">
+                <p class="row-rail label">{period}</p>
+                <div>
+                  <a class="row-title" href={urlOf(project)}>{title}</a>
+                  <p class="row-inline label links-inline">
+                    <span>{period}</span>
+                    {links.live && <a href={links.live} {...externalAttrs(links.live)}>Live ↗</a>}
+                    {links.repo && <a href={links.repo} {...externalAttrs(links.repo)}>Source ↗</a>}
+                  </p>
+                  <p class="row-summary">{summary}</p>
+                </div>
+                <p class="row-note label links">
+                  <span class="on-l">{period}</span>
+                  {links.live && <a href={links.live} {...externalAttrs(links.live)}>Live ↗</a>}
+                  {links.repo && <a href={links.repo} {...externalAttrs(links.repo)}>Source ↗</a>}
+                </p>
+              </li>
+            );
+          })
+        }
+      </ol>
+    </div>
   </div>
 </Base>
 
 <style>
-  h1 {
-    margin-block-end: 1.5rem;
+  .links {
+    gap: 0.15rem;
+    justify-items: start;
   }
 
-  .cards {
-    margin-block-start: 2.5rem;
-    max-width: var(--measure);
-    display: grid;
-    gap: 1.5rem;
+  @media (max-width: 80.74em) {
+    .links-inline {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0 1rem;
+    }
+  }
+
+  /* 44px targets on touch screens */
+  .links-inline a {
+    display: inline-block;
+    padding-block: 0.75rem;
+    margin-block: -0.75rem;
+  }
+
+  .links a,
+  .links-inline a {
+    color: var(--ink-soft);
+  }
+
+  .links a:hover,
+  .links-inline a:hover {
+    color: var(--ai);
   }
 </style>

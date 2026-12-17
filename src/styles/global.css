@@ -1,5 +1,7 @@
 @import './tokens.css';
 @import './fonts.css';
+@import './layout.css';
+@import './contents.css';
 
 /* --- reset --- */
 
@@ -36,7 +38,7 @@ canvas {
 }
 
 /* explicit width/height attrs reserve space (CLS 0); height:auto keeps
-   the intrinsic ratio when max-width bites (5c finding 16) */
+   the intrinsic ratio when max-width bites */
 img {
   height: auto;
 }
@@ -57,14 +59,29 @@ h2 { font-size: var(--text-2); }
 h3 { font-size: var(--text-1); }
 h4 { font-size: var(--text-0); }
 
+/* one accent: links read as ink with an indigo underline and turn
+   indigo on hover; teal --signal is a hero pigment only */
 a {
-  color: var(--signal);
+  color: var(--ink);
+  text-decoration-line: underline;
+  text-decoration-color: color-mix(in srgb, var(--ai) 55%, transparent);
   text-decoration-thickness: 1px;
-  text-underline-offset: 0.15em;
+  text-underline-offset: 0.18em;
+}
+
+@media screen {
+  a {
+    transition: color 120ms ease-out, text-decoration-color 120ms ease-out;
+  }
+}
+
+a:hover {
+  color: var(--ai);
+  text-decoration-color: var(--ai);
 }
 
 :focus-visible {
-  outline: 2px solid var(--vermilion);
+  outline: 2px solid var(--ai);
   outline-offset: 2px;
 }
 
@@ -79,7 +96,36 @@ a {
   text-wrap: pretty;
 }
 
-/* Knuth–Plass enhanced paragraphs (pretext-justify island, D22).
+/* proportional old-style figures in running text, from the Text family
+   (fonts.css). oldstyle-nums is the fallback where the face descriptor is
+   unsupported: tabular old-style keeps every figure at the lining width, so
+   the justification island's canvas measures still hold. Anything in prose
+   that sets lining or tabular figures also sets the plain family; the
+   Text family ignores tabular-nums and makes lining-nums proportional. */
+.prose {
+  font-family: var(--font-serif-text);
+  font-variant-numeric: oldstyle-nums;
+}
+
+.prose :is(h1, h2, h3, h4) {
+  font-family: var(--font-serif);
+  font-variant-numeric: lining-nums;
+}
+
+/* list items set ragged right: pretext-justify evens only paragraphs, and the
+   browser's own justification leaves wide gaps in short items. Endnotes keep
+   their justified paragraphs. */
+.prose li:not(.footnotes li) {
+  text-align: start;
+}
+
+/* list markers keep the UA's tabular lining figures. A rule of its own: a
+   browser without ::marker drops only this rule, not a whole list. */
+.prose li::marker {
+  font-family: var(--font-serif);
+}
+
+/* Knuth–Plass enhanced paragraphs (pretext-justify island).
    The island chooses the line breaks and forces them with newline
    characters under pre-line; per-line spacing rides on .kp-s spans set
    via CSSOM (the CSP blocks style attributes, not CSSOM). hyphens:none
@@ -102,8 +148,9 @@ a {
 }
 
 .prose > * + * {
-  margin-block-start: 1em;
+  margin-block-start: 0.8rem;
 }
+
 
 /* A thematic break, e.g. between a dated update note and the original post. */
 .prose hr {
@@ -139,19 +186,29 @@ pre.code-block code {
 
 /* --- long-form reading apparatus (markdown output) --- */
 
-.prose h2,
-.prose h3 {
-  scroll-margin-block-start: 2rem;
-  margin-block-start: 2.1em;
+.prose > h2 {
+  font-size: 1.3rem;
+  line-height: 1.3;
+  margin-block: 3.2rem 0.8rem;
+}
+
+.prose > h3 {
+  font-size: 1.05rem;
+  line-height: 1.35;
+  margin-block: 2.4rem 0.4rem;
+}
+
+.prose > :is(h2, h3) + * {
+  margin-block-start: 0;
 }
 
 /* headings never justify: a wrapped, balanced heading inside justified
-   prose stretches its short lines across the full measure (5b finding 11) */
+   prose stretches its short lines across the full measure */
 .prose :is(h1, h2, h3, h4) {
   text-align: start;
 }
 
-/* figures from the caption transform (5b finding 9): caption centered,
+/* figures from the caption transform: caption centered,
    smaller, constrained to the image width */
 .prose figure {
   width: fit-content;
@@ -177,6 +234,7 @@ pre.code-block code {
   border-collapse: collapse;
   font-size: var(--text--1);
   line-height: 1.45;
+  font-family: var(--font-serif);
   font-variant-numeric: tabular-nums;
   margin-block: 1.6em;
 }
@@ -285,6 +343,8 @@ pre.code-block code {
   --chart-row: 1.6rem;
   --chart-head: 2.5rem;
   container: chart / inline-size;
+  font-family: var(--font-serif);
+  font-variant-numeric: lining-nums;
 }
 
 .chart-title {
@@ -303,7 +363,7 @@ pre.code-block code {
    bottom margin holds the axis labels, which hang below the plot. */
 .chart-body {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   column-gap: 0.9rem;
   font-size: var(--text--1);
   margin-block-end: 2rem;
@@ -329,12 +389,8 @@ pre.code-block code {
   grid-column: 2;
 }
 
-.chart-values-from {
-  grid-column: 3;
-}
-
 .chart-values-to {
-  grid-column: 4;
+  grid-column: 3;
 }
 
 .chart-col > span {
@@ -425,6 +481,27 @@ pre.code-block code {
 
 .chart-to {
   fill: var(--ink);
+}
+
+/* each row answers the pointer with its values in a title */
+.chart-hit {
+  fill: transparent;
+}
+
+.chart-row:hover .chart-link:not(.is-highlight) {
+  stroke: var(--ink-soft);
+}
+
+/* the highlighted row's ring value, haloed in the band's colour */
+.chart-direct {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 600;
+  fill: var(--ink);
+  stroke: var(--surface);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+  paint-order: stroke;
 }
 
 .chart-link.is-highlight {
@@ -534,11 +611,28 @@ pre.code-block code {
 
 section.footnotes {
   margin-block-start: 2.25rem;
-  border-block-start: 1px solid var(--line);
-  padding-block-start: 1.25rem;
   font-size: var(--text--1);
   color: var(--ink-soft);
   max-width: var(--measure);
+}
+
+section.footnotes .notes-label {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 400;
+  line-height: 1.5;
+  color: var(--ink-soft);
+  padding-block-end: 0.4rem;
+  border-block-end: 1px solid var(--line);
+  margin-block: 0 0.8rem;
+}
+
+section.footnotes li:target {
+  color: var(--ink);
+}
+
+section.footnotes li:target::marker {
+  color: var(--ai);
 }
 
 section.footnotes ol {
@@ -562,20 +656,21 @@ section.footnotes li + li {
   border: 0;
 }
 
-/* sidenotes: inline copies (build-time mirrors of the footnotes) are hidden
-   on narrow viewports; ≥1200px they float into the margin and the endnote
-   section hides instead. pure CSS, no JS. */
+/* sidenotes: build-time mirrors of the footnotes. From 80.75em they float into
+   the note column and the endnotes hide; below that the copy is a popover
+   that opens as a bottom sheet from the reference (islands/piece), and
+   without JS or popover support the reference jumps to the endnote. */
 .sidenote {
   display: none;
 }
 
 .sidenote sup {
-  color: var(--signal);
-  margin-inline-end: 0.15em;
+  color: var(--ai);
+  font-family: var(--font-serif);
+  font-variant-numeric: lining-nums;
+  margin-inline-end: 0.2em;
 }
 
-/* a multi-paragraph note keeps its breaks as block spans: the copy lives
-   inside the paragraph that carries the reference, where a <p> cannot nest */
 .sidenote .sidenote-p {
   display: block;
 }
@@ -584,19 +679,86 @@ section.footnotes li + li {
   margin-block-start: 0.5em;
 }
 
-@media (min-width: 1200px) {
+.prose sup a[data-footnote-ref] {
+  color: var(--ai);
+  font-family: var(--font-serif);
+  font-variant-numeric: lining-nums;
+}
+
+/* the open sheet (narrow screens) */
+.sidenote:popover-open {
+  display: block;
+  position: fixed;
+  inset: auto 0 0 0;
+  inline-size: auto;
+  max-inline-size: none;
+  max-block-size: 50dvh;
+  margin: 0;
+  overflow: auto;
+  padding: 1rem var(--pad) 1.5rem;
+  background: var(--ground);
+  color: var(--ink);
+  border: 0;
+  border-block-start: 1px solid var(--line);
+  box-shadow: 0 -0.5rem 1.5rem color-mix(in srgb, var(--ink) 10%, transparent);
+  font-size: 0.9rem;
+  line-height: 1.5;
+  text-align: start;
+  hyphens: none;
+  white-space: normal;
+  animation: sheet-rise 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.sidenote::backdrop {
+  background: color-mix(in srgb, var(--ground) 40%, transparent);
+}
+
+@keyframes sheet-rise {
+  from {
+    opacity: 0;
+    transform: translateY(0.75rem);
+  }
+}
+
+@media screen and (min-width: 80.75em) {
+  /* two rules, never one selector list: a browser that does not know
+     :popover-open would drop the whole list, and the notes with it */
   .sidenote {
     display: block;
     float: inline-end;
     clear: inline-end;
-    inline-size: 11rem;
-    margin-inline-end: -13.5rem;
-    margin-block: 0.1em 1em;
-    font-size: 0.75rem;
-    line-height: 1.5;
+    /* undo the UA [popover] box (fixed, centred, bordered) */
+    position: static;
+    inset: auto;
+    max-block-size: none;
+    overflow: visible;
+    border: 0;
+    background: none;
+    inline-size: var(--note);
+    margin: 0.29rem calc(-1 * (var(--note) + var(--gut-r))) 0.8rem 0;
+    padding: 0;
+    font-size: 0.8rem;
+    line-height: 1.45;
     color: var(--ink-soft);
     text-align: start;
     hyphens: none;
+  }
+
+  /* a floated note that a click focused stays a float, never a sheet */
+  .sidenote:popover-open {
+    position: static;
+    inset: auto;
+    inline-size: var(--note);
+    max-block-size: none;
+    overflow: visible;
+    margin: 0.29rem calc(-1 * (var(--note) + var(--gut-r))) 0.8rem 0;
+    padding: 0;
+    border: 0;
+    box-shadow: none;
+    background: none;
+    animation: none;
+    font-size: 0.8rem;
+    color: var(--ink-soft);
   }
 
   section.footnotes {
@@ -605,32 +767,13 @@ section.footnotes li + li {
 }
 
 /* justification and hyphenation collapse below ~45ch effective measure */
-@media (max-width: 460px) {
+@media (max-width: 29.99em) {
   .prose {
     text-align: start;
+    line-height: 1.55;
     hyphens: manual;
     -webkit-hyphens: manual;
   }
-}
-
-/* --- theme toggle (D23) — statically rendered by Header, wired by /theme.js --- */
-
-.theme-toggle {
-  font-family: var(--font-mono);
-  font-size: var(--text--1);
-  line-height: 1;
-  color: var(--ink-soft);
-  background: none;
-  border: none;
-  padding: 0.1em 0.2em;
-  cursor: pointer;
-  /* space is reserved statically; /theme.js flips visibility on */
-  visibility: hidden;
-  inline-size: 1.6em;
-}
-
-.theme-toggle:hover {
-  color: var(--ink);
 }
 
 /* --- print: strip site chrome on every page --- */
@@ -652,6 +795,12 @@ section.footnotes li + li {
     padding: 0 !important;
     margin: 0 !important;
     max-width: none !important;
+  }
+
+  /* a figure or table stays on one page */
+  .prose figure,
+  .prose table {
+    break-inside: avoid;
   }
 }
 

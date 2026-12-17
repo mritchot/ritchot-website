@@ -40,15 +40,23 @@ that ships inside the package, generalized to mixed-font rich text.
   engine's sub-pixel drift can overflow a line; pass 2 measures each
   rendered line (ranges anchored on the forced breaks) and corrects its
   spans to end 0.4px from the edge — closed-loop, engine-independent.
-- **Honesty guards**: a paragraph is restored to its pristine clone if the
-  break count or any line's extent disagrees with the plan. Only
-  paragraphs below the initial viewport are enhanced (imperceptible by
-  construction, CLS 0); resize restores everything and re-enhances below
-  the current viewport; `beforeprint` restores the baseline.
+- **Honesty guards**: the island restores a paragraph to its pristine
+  clone if the break count or any line's extent disagrees with the plan.
+  It enhances only paragraphs below the initial viewport, so the reader
+  never sees the change and CLS stays 0. On resize, every paragraph whose
+  width or font size changed returns to the baseline at once, and the
+  others keep their breaks. The island sets the paragraphs below the
+  viewport again 150 ms after resizing stops. `beforeprint` restores the
+  baseline, and `afterprint` sets the paragraphs below the viewport again.
+- **Figures check**: prose takes proportional old-style figures from the
+  font itself, through the 'Source Serif 4 Text' family. Canvas
+  measurement ignores `font-variant-numeric`. At mount the island measures
+  "0123456789" by canvas and in the page. If the two widths differ by more
+  than 0.05px, it skips paragraphs whose measured text holds a digit.
 
 ## Measured
 
-- island chunk ~15.6 KB gz (budget ≤ 35 KB)
+- island chunk ~16 KB gz (budget ≤ 35 KB)
 - full corpus × {1280px, 600px}: 390 paragraphs enhanced, 0 reverts,
   2,384 justified lines, right-edge residue avg 0.40px / max 0.66px,
   0 overfull

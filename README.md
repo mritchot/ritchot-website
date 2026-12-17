@@ -25,7 +25,7 @@
 
 ## Implementation
 
-Static site built with Astro. Every page works with JavaScript disabled.
+Static site. Every page works with JavaScript disabled.
 
 ## AI diligence
 

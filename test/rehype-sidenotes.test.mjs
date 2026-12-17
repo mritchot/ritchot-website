@@ -83,7 +83,7 @@ test('the host paragraph survives HTML tree construction in one piece', () => {
   assert.doesNotMatch(html, /<p><\/p>/);
 });
 
-test('backref arrows get the text-presentation selector, and only once', () => {
+test('backref arrows become up arrows, with or without a variation selector', () => {
   const tree = fixture();
   tree.children[1].children[0].children[0].children[0].children[1].children[0].value = '↩\uFE0E';
   rehypeSidenotes()(tree);
@@ -92,7 +92,7 @@ test('backref arrows get the text-presentation selector, and only once', () => {
     if (n.properties?.dataFootnoteBackref !== undefined) arrows.push(n.children[0].value);
     (n.children || []).forEach(walk);
   })(tree.children[1]);
-  assert.deepEqual(arrows, ['↩\uFE0E', '↩\uFE0E']);
+  assert.deepEqual(arrows, ['↑', '↑']);
 });
 
 test('a reference to an undefined footnote inserts no copy', () => {

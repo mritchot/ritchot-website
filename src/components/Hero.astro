@@ -1,14 +1,15 @@
 ---
 /**
- * Homepage hero (§4.8 as amended; restructured per the 5b desktop review,
- * 15-07-2026): fills the viewport under the header, and the page's content
- * lives ON the field — identity line top-left (x-aligned with the header
- * wordmark), latest writing left column, selected project right column.
- * No name in the hero (the wordmark is the identity), no scroll cue; the
- * footer sits one small scroll below the fold.
+ * Homepage hero (restructured 15-07-2026): fills the viewport under the
+ * header, and the page's content lives on the field. The identity line
+ * starts at the frame's left edge, under the header mark. Below 80.75em the
+ * two panels stack in the text column under it; from 80.75em the line sits
+ * in the rail track, latest writing in the text column and the project in
+ * the note column. No name in the hero (the header name is the identity),
+ * no scroll cue; the footer sits one small scroll below the fold.
  *
  * Legibility over live ink: soft ground-tint panels under each content
- * zone — ratified 5d as sufficient on their own. Pours land anywhere,
+ * zone, which are sufficient on their own. Pours land anywhere,
  * including directly behind the panels; no clearing zones, no pour bias.
  *
  * The typographic page remains the permanent state: no-JS, reduced motion,
@@ -40,7 +41,7 @@
     /* a flex child of main's flex column: stretches to fill the remaining
        viewport when the composition fits (one true screen), and grows
        with its content when it doesn't — the page then scrolls, never
-       clips (5c finding 1, corrected in the 5d follow-up) */
+       clips */
     position: relative;
     width: 100%;
     flex: 1;
@@ -64,16 +65,18 @@
     }
   }
 
-  /* dual-path with the D23 toggle: system dark unless forced light,
+  /* dual-path with the theme control: system dark unless forced light,
      plus forced dark */
-  @media (prefers-color-scheme: dark) {
+  @media screen and (prefers-color-scheme: dark) {
     :global(:root:not([data-theme='light'])) .hero {
       --hero-accent: var(--vermilion);
     }
   }
 
-  :global(:root[data-theme='dark']) .hero {
-    --hero-accent: var(--vermilion);
+  @media screen {
+    :global(:root[data-theme='dark']) .hero {
+      --hero-accent: var(--vermilion);
+    }
   }
 
   @media (max-width: 480px) {
@@ -97,15 +100,22 @@
     opacity: 1;
   }
 
-  /* the content column matches the header's, so the identity line
-     x-aligns with the wordmark */
+  /* the canvas keeps its screen palette, so print, which uses the light
+     set, leaves it out */
+  @media print {
+    .hero :global(canvas.sumi) {
+      display: none;
+    }
+  }
+
+  /* the content spans the site frame (layout.css), so the identity line
+     x-aligns with the header mark */
   .inner {
     position: relative;
     z-index: 2;
-    width: 100%;
-    max-width: 52rem;
+    inline-size: min(100% - 2 * var(--pad), var(--frame));
     margin-inline: auto;
-    padding: 1.9rem 1.25rem 2rem;
+    padding: 1.9rem 0 2rem;
     display: flex;
     flex-direction: column;
     min-height: 0;
@@ -121,7 +131,7 @@
   }
 
   /* every panel bleeds by exactly its own inline padding, so panel TEXT
-     sits on the identity line's x-grid at every width (5c finding 3) */
+     sits on the identity line's x-grid at every width */
   .line {
     align-self: flex-start;
     font-family: var(--font-mono);
@@ -133,13 +143,65 @@
     margin-inline-start: -0.75rem;
   }
 
-  /* top-aligned, higher in the field (5c finding 2) */
+  /* top-aligned, higher in the field. Below 80.75em the two
+     panels stack in the text column under the identity line, which keeps
+     the frame's left edge with the header mark; from 80.75em they take the
+     article columns (layout.css): the identity line in the space left of
+     the text (the rail from 85em), writing in the text column, the project
+     in the note column, so the homepage shares the x-grid of every other
+     page. */
   .columns {
     margin-block-start: clamp(1.75rem, 8svh, 4.25rem);
     display: grid;
-    grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
     gap: 2.5rem;
     align-items: start;
+    /* on the page's text column, which is centered */
+    inline-size: min(100%, var(--measure-text));
+    margin-inline: auto;
+  }
+
+  @media (min-width: 80.75em) {
+    /* the first track takes what the frame leaves, the rail's width, and
+       the gutters match (at L the page has no left gutter, so the right
+       one stands in); the text track sits on the page's text column */
+    .inner {
+      display: grid;
+      grid-template-columns:
+        [rail-start] minmax(0, 1fr) [rail-end] var(--gut-r)
+        [text-start] minmax(0, var(--measure-text)) [text-end]
+        var(--gut-r) [note-start] var(--note) [note-end];
+      grid-template-rows: auto 1fr;
+      align-content: start;
+      column-gap: 0;
+    }
+
+    .columns {
+      display: contents;
+    }
+
+    .col {
+      grid-row: 2;
+      align-self: start;
+      /* with the identity line beside the panels, nothing sits above them */
+      margin-block-start: clamp(0.5rem, 3svh, 1.75rem);
+    }
+
+    .col:first-child {
+      grid-column: text;
+    }
+
+    .col:last-child {
+      grid-column: note;
+    }
+
+    .line {
+      grid-column: rail;
+      grid-row: 2;
+      align-self: start;
+      margin-block-start: clamp(0.5rem, 3svh, 1.75rem);
+      /* the line's first baseline on the panel labels' baseline */
+      padding-block-start: 1rem;
+    }
   }
 
   .col {
@@ -167,12 +229,6 @@
     font-size: var(--text--1);
   }
 
-  @media (max-width: 760px) {
-    .columns {
-      grid-template-columns: 1fr;
-      align-items: stretch;
-    }
-  }
 </style>
 
 <script>
