@@ -51,25 +51,13 @@
   "ratelimits": [
     { "name": "SUBSCRIBE_LIMIT", "namespace_id": "7301", "simple": { "limit": 5, "period": 60 } }
   ],
-  // The global gate for /api/subscribe: one Durable Object
-  // (src/worker/gate.ts), reached with idFromName("global"), that every
-  // location shares. It allows at most five calls to Buttondown in any
-  // rolling minute and 80 in a UTC day, under Buttondown's 100 a day. The
-  // day's count and the times of the last minute's calls live in the
-  // object's storage, so neither resets when the object leaves memory. Only
-  // a valid address that passed the per-reader limit counts. A refusal or
-  // an error answers "fallback", and the reader finishes on Buttondown's
-  // own page. Without the binding the Worker allows every request.
-  "durable_objects": {
-    "bindings": [{ "name": "SUBSCRIBE_GATE", "class_name": "SubscribeGate" }]
-  },
-  // Creates the gate's class with SQLite storage. An applied entry never
-  // changes. Renaming or deleting the class needs a new tag; a code change
-  // does not. Only `wrangler deploy` applies a migration, and
-  // `wrangler versions upload` refuses one. A Worker with a Durable Object
-  // gets no Version URLs, and a rollback cannot return to a version from
-  // before this entry.
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["SubscribeGate"] }]
+  // The signup gate's Durable Object class, created by v1 and deleted with
+  // its stored counts by v2. Applied entries never change; keep both so
+  // `wrangler deploy` sees no pending migration.
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["SubscribeGate"] },
+    { "tag": "v2", "deleted_classes": ["SubscribeGate"] }
+  ]
   // Secret, set in the dashboard or with `wrangler secret put VISITOR_SALT`:
   // a long random string mixed into the daily visitor hash. Without it the
   // Worker serves normally and records nothing.
