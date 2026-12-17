@@ -18,7 +18,7 @@ export async function GET(context: APIContext): Promise<Response> {
       description: entry.data.summary,
       pubDate: entry.data.date,
       link: urlOf(entry),
-      // Full content (rendered at build by the content layer), per D2/§3.5;
+      // Full content (rendered at build by the content layer);
       // feedHtml strips the page-only markup and absolutizes references.
       content: feedHtml(renderedHtml(entry), context.site!, new URL(urlOf(entry), context.site!).href),
       categories: [entry.data.type],

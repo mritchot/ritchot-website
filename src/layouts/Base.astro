@@ -14,6 +14,8 @@ interface Props {
   /** ISO 8601; emitted as article:modified_time on article pages. */
   modifiedTime?: string;
   jsonLd?: Record<string, unknown>[];
+  /** 'leaf' puts main on the reading grid (rails plus text column) */
+  layout?: 'leaf' | 'plain';
 }
 
 const {
@@ -25,6 +27,7 @@ const {
   publishedTime,
   modifiedTime,
   jsonLd = [],
+  layout = 'plain',
 } = Astro.props;
 
 const canonical = new URL(Astro.url.pathname, Astro.site);
@@ -45,10 +48,11 @@ const structuredData = [personLd, ...jsonLd];
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title}</title>
-    <!-- D23: sets data-theme from localStorage before first paint (no FOUC).
-         Synchronous by design; ~0.9 KB gzipped. External file per the CSP. -->
+    <!-- Theme control: sets data-theme from localStorage before first paint (no FOUC).
+         Synchronous by design; about 1 KB gzipped. External file per the CSP. -->
     <script src="/theme.js" is:inline></script>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     {description && <meta name="description" content={description} />}
     <link rel="canonical" href={canonical.href} />
     {noindex && <meta name="robots" content="noindex" />}
@@ -99,7 +103,7 @@ const structuredData = [personLd, ...jsonLd];
   <body>
     <a class="skip-link" href="#main">Skip to content</a>
     <Header />
-    <main id="main">
+    <main id="main" class:list={[{ leaf: layout === 'leaf' }]}>
       <slot />
     </main>
     <Footer />
@@ -127,13 +131,18 @@ const structuredData = [personLd, ...jsonLd];
     padding: 2.5rem 1.25rem 2.75rem;
   }
 
+  main.leaf {
+    max-width: none;
+    padding: 0 0 4rem;
+  }
+
   .skip-link {
     position: absolute;
     inset-inline-start: -100vw;
     inset-block-start: 0;
-    z-index: 10;
+    z-index: 100;
     background: var(--ground);
-    color: var(--signal);
+    color: var(--ai);
     padding: 0.5rem 1rem;
   }
 

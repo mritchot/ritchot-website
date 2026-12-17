@@ -13,6 +13,12 @@ const nav = [
 // ScholaVal, the author's benchmark project on its own domain
 const scholaval = 'https://scholaval.com/';
 
+// the mark: M and R in Source Serif 4 Black sharing one stem, as one path in
+// font units with the baseline at y=0; the viewBox runs from cap height to
+// the baseline, and the R's tail draws 14 units below it
+const mark =
+  'M19 0L19-70L107-76L107-578L35-583L35-652L335-652L464-243L490-348L587-652L891-652L891-583L821-579Q821-566 821-554Q820-504 820-455L820-198Q820-148 821-99Q821-86 821-74L893-70L893 0L546 0L546-70L617-75Q617-87 617-99L617-281L618-529L598-452L450 0L350 0L172-540L184-284L184-76L261-70L261 0ZM544 0L544-70L617-74Q617-87 617-100L617-552Q617-565 617-579L544-583L544-652L890-652Q1028-652 1099.5-611Q1171-570 1171-493Q1171-453 1145.5-420.5Q1120-388 1065-368.5Q1010-349 921-346L921-340Q987-339 1029.5-330.5Q1072-322 1097.5-303.5Q1123-285 1136-253.5Q1149-222 1156-174L1170-75L1248-68L1248 0Q1228 4 1209.5 7Q1191 10 1171 12Q1151 14 1124 14Q1047 14 1004-14.5Q961-43 953-111L942-208Q939-239 929.5-258Q920-277 904-286.5Q888-296 862-296L822-296L822-204Q822-152 823-102Q823-88 823-74L893-70L893 0ZM822-362L853-362Q895-362 920.5-375.5Q946-389 957-413.5Q968-438 968-472Q968-530 938.5-556.5Q909-583 854-583L823-583Q823-568 823-553Q822-502 822-451Z';
+
 const path = Astro.url.pathname;
 // Normalized so the comparisons hold whichever form `href` takes; without it a
 // slashed href compares against a double slash and nested routes never match.
@@ -23,9 +29,15 @@ const isCurrent = (href: string) => {
 ---
 
 <header>
-  <nav aria-label="Site">
-    <a class="home" href="/">Michael Ritchot</a>
-    <ul>
+  <nav class="frame" aria-label="Site">
+    <a class="home" href="/">
+      <svg class="mark" viewBox="19 -652 1229 652" width="65" height="34" aria-hidden="true">
+        <path fill="currentColor" d={mark}></path>
+      </svg>
+      <span class="name">Michael Ritchot</span>
+      <span class="role">AI Lead</span>
+    </a>
+    <ul class="sections">
       {
         nav.map(({ href, label }) => (
           <li>
@@ -35,59 +47,125 @@ const isCurrent = (href: string) => {
           </li>
         ))
       }
-      <li class="rule" aria-hidden="true"></li>
-      <li>
-        <a class="sv" href={scholaval} aria-label="ScholaVal" {...externalAttrs(scholaval)}>
-          Schola<span class="dot">·</span>Val<span class="arrow" aria-hidden="true">↗</span>
-        </a>
-      </li>
-      <li class="toggle-item">
-        <!-- D23 toggle: statically reserved (no layout shift), invisible
-             until /theme.js wires it; with JS off it never appears. -->
-        <button class="theme-toggle" type="button" aria-label="Theme">◐</button>
-      </li>
     </ul>
+    <div class="aside">
+      <a class="sv" href={scholaval} aria-label="ScholaVal" {...externalAttrs(scholaval)}>
+        Schola<span class="dot">·</span>Val<span class="arrow" aria-hidden="true">↗</span>
+      </a>
+    </div>
   </nav>
 </header>
 
 <style>
   header {
     border-block-end: 1px solid var(--line);
+    background: var(--ground);
+    view-transition-name: site-header;
   }
 
+  /* one row from 64em: identity, sections, then ScholaVal set apart by a
+     hairline. Below 64em, two rows: the identity, then the four sections
+     with ScholaVal at the right end. */
   nav {
-    max-width: 52rem;
-    margin-inline: auto;
-    padding: 0.9rem 1.25rem;
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 1rem;
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    grid-template-areas: 'home sections aside';
+    align-items: end;
+    column-gap: 2rem;
+    padding-block: 1rem 0.95rem;
     font-family: var(--font-mono);
     font-size: var(--text--1);
   }
 
-  /* serif wordmark (D16 final) — sized ≈ nav cap-height × 1.4 */
+  /* identity block: the mark, then the name with the role beneath it */
   .home {
-    font-family: var(--font-serif);
-    font-size: 1.1rem;
+    grid-area: home;
+    display: grid;
+    grid-template-columns: auto auto;
+    justify-content: start;
+    gap: 0.2rem 0.7rem;
     color: var(--ink);
-    font-weight: 500;
     text-decoration: none;
     white-space: nowrap;
   }
 
-  ul {
+  /* the mark runs from the name's cap height to the role's baseline */
+  .mark {
+    grid-row: 1 / span 2;
+    display: block;
+    block-size: 1.8rem;
+    inline-size: calc(1.8rem * 1229 / 652);
+    margin-block-start: 0.3rem;
+    overflow: visible;
+  }
+
+  .name,
+  .role {
+    grid-column: 2;
+  }
+
+  .name {
+    font-family: var(--font-serif);
+    font-size: 1.05rem;
+    line-height: 1.2;
+    font-weight: 600;
+    letter-spacing: -0.005em;
+  }
+
+  .role {
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    line-height: 1.2;
+    color: var(--ink-soft);
+  }
+
+  .home:hover .name {
+    color: var(--ai);
+  }
+
+  .sections {
+    grid-area: sections;
+    justify-self: end;
     display: flex;
     align-items: baseline;
-    gap: 1.1rem;
+    gap: 1.25rem;
     list-style: none;
     padding: 0;
   }
 
-  /* ScholaVal: its wordmark in mono capitals, set apart by a thin rule */
-  /* nav-qualified so it outranks the ul a rules */
-  nav .sv {
+  .sections a {
+    position: relative;
+    color: var(--ink-soft);
+    text-decoration: none;
+  }
+
+  .sections a:hover,
+  .sections a[aria-current='page'] {
+    color: var(--ink);
+  }
+
+  /* current page: a small indigo square under the label */
+  .sections a[aria-current='page']::after {
+    content: '';
+    position: absolute;
+    inset-inline-start: 50%;
+    transform: translateX(-50%);
+    inset-block-end: -0.6em;
+    inline-size: 4px;
+    block-size: 4px;
+    background: var(--ai);
+  }
+
+  .aside {
+    grid-area: aside;
+    display: flex;
+    align-items: baseline;
+    padding-inline-start: 1.25rem;
+    border-inline-start: 1px solid var(--line);
+  }
+
+  /* ScholaVal: its wordmark in mono capitals */
+  .sv {
     color: var(--ink);
     letter-spacing: 0.12em;
     text-transform: uppercase;
@@ -95,9 +173,8 @@ const isCurrent = (href: string) => {
     white-space: nowrap;
   }
 
-  nav .sv:hover {
-    text-decoration: underline;
-    text-underline-offset: 0.2em;
+  .sv:hover {
+    color: var(--ai);
   }
 
   .sv .dot {
@@ -111,71 +188,96 @@ const isCurrent = (href: string) => {
     color: var(--ink-soft);
   }
 
-  .rule {
-    align-self: stretch;
-    inline-size: 1px;
-    background: var(--line);
-  }
-
-  ul a {
-    position: relative;
-    color: var(--ink-soft);
-    text-decoration: none;
-  }
-
-  ul a:hover {
-    color: var(--ink);
-    text-decoration: underline;
-    text-underline-offset: 0.2em;
-  }
-
-  ul a[aria-current='page'] {
-    color: var(--ink);
-  }
-
-  /* current page: small indigo underline dot */
-  ul a[aria-current='page']::after {
-    content: '';
-    position: absolute;
-    inset-inline-start: 50%;
-    transform: translateX(-50%);
-    inset-block-end: -0.55em;
-    width: 4px;
-    height: 4px;
-    border-radius: 50%;
-    background: var(--ai);
-  }
-
-  /* narrower screens: wordmark row over nav row (ruling, 14-07-2026;
-     from 760px since the ScholaVal link, 19-11-2026) — no hamburger, no JS.
-     The theme toggle moves up beside the wordmark; the pages, the rule and
-     ScholaVal keep one row, its type scaling down with the screen. */
-  @media (max-width: 760px) {
+  @media (max-width: 63.99em) {
     nav {
-      position: relative;
-      flex-direction: column;
-      align-items: flex-start;
-      gap: 0.55rem;
-      padding-block: 0.8rem;
+      grid-template-columns: 1fr auto;
+      grid-template-areas:
+        'home home'
+        'sections aside';
+      align-items: baseline;
+      gap: 0.3rem 0;
+      padding-block: 0.9rem 0;
+      container-type: inline-size;
     }
 
-    nav ul {
-      font-size: min(var(--text--1), 3.15vw);
-      gap: min(1.1rem, 2.6vw);
+    /* the row's text at 0.6em a character: 26 in the sections and 10 in
+       ScholaVal, plus its letter-spacing and arrow. The four gaps share
+       what is left, up to 1.25rem. */
+    .sections,
+    .aside {
+      --row-text: 22.93em;
+      --row-gap: clamp(0.9em, (100cqi - var(--row-text)) / 4, 1.25rem);
     }
 
-    nav .sv {
-      letter-spacing: 0.04em;
-    }
-
-    .toggle-item {
-      position: absolute;
-      inset-inline-end: 1.25rem;
-      inset-block-start: 0.8rem;
-      block-size: calc(1.1rem * 1.65);
-      display: flex;
+    .aside {
+      justify-self: end;
       align-items: center;
-      font-size: var(--text--1);
+      padding-inline-start: var(--row-gap);
+      border: 0;
+    }
+
+    .sections {
+      justify-self: start;
+      gap: var(--row-gap);
+      font-size: 0.8rem;
+    }
+
+    /* 44px tap targets in the row */
+    .sections a {
+      display: inline-block;
+      min-block-size: 2.75rem;
+      padding-block: 0.75rem;
+    }
+
+    .sections a[aria-current='page']::after {
+      inset-block-end: 0.35rem;
+    }
+
+    .sv {
+      display: inline-flex;
+      align-items: center;
+      justify-content: flex-end;
+      min-block-size: 2.75rem;
+      letter-spacing: 0.06em;
+    }
+
+    /* the link covers the identity only, not the empty row beside it */
+    .home {
+      justify-self: start;
+      padding-block: 0.2rem;
+      margin-block: -0.2rem;
+    }
+  }
+
+  /* below 21.25rem the row cannot keep 0.9em gaps with the arrow, so
+     ScholaVal drops its arrow and letter-spacing. Narrower still, the
+     row's type shrinks with the width: 25.2em is the bare row (21.6em)
+     plus four 0.9em gaps. The type is 11px at 320px. */
+  @container (max-width: 21.25rem) {
+    .sections,
+    .aside {
+      --row-text: 21.6em;
+      font-size: min(var(--text--1), 100cqi / 25.2);
+    }
+
+    .sv {
+      letter-spacing: 0;
+    }
+
+    .sv .arrow {
+      display: none;
+    }
+  }
+
+  /* below 17.54em (281px) the mark would leave less than 2rem clear
+     beside the name, so it drops and the name and role stay */
+  @media (max-width: 17.54em) {
+    .mark {
+      display: none;
+    }
+
+    .home {
+      column-gap: 0;
     }
   }
 </style>

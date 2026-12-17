@@ -1,7 +1,7 @@
 /**
  * Inline icon paths on a 24×24 viewBox, filled with currentColor — no icon
  * font, no CDN. The three brand marks are the official simple paths (shared
- * with the footer since 5b finding 4); pin, envelope, and globe are drawn
+ * with the footer); pin, envelope, and globe are drawn
  * here for the resume contact line.
  */
 export interface IconDef {

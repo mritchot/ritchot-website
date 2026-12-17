@@ -1,4 +1,4 @@
-// Post-build gate (5c format ruling): the built site serves no WebP/AVIF.
+// Post-build gate: the built site serves no WebP/AVIF.
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 

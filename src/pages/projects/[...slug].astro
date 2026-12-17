@@ -37,85 +37,166 @@ const projectLd = {
   title={`${title} · ritchot.me`}
   description={summary}
   jsonLd={[projectLd]}
+  layout="leaf"
 >
-  <article>
-    <p class="kicker">{period}</p>
-    <h1>{title}</h1>
-    <p class="lede">{summary}</p>
-    <p class="quicklinks">
-      {links.live && <a href={links.live} {...externalAttrs(links.live)}>Visit the live project ↗</a>}
-      {links.repo && <a href={links.repo} {...externalAttrs(links.repo)}>Source ↗</a>}
-    </p>
+  <article class="piece span">
+    <header class="head">
+      <p class="meta-line label">
+        <span class="period">{period}</span>
+        {links.live && <a href={links.live} {...externalAttrs(links.live)}>Live ↗</a>}
+        {links.repo && <a href={links.repo} {...externalAttrs(links.repo)}>Source ↗</a>}
+      </p>
+      <h1>{title}</h1>
+      <p class="lede">{summary}</p>
+    </header>
+
+    <div class="rail-area">
+      <aside class="rail" aria-label="About this project">
+        <p class="meta label">
+          <span class="period">{period}</span>
+          {links.live && <a href={links.live} {...externalAttrs(links.live)}>Live ↗</a>}
+          {links.repo && <a href={links.repo} {...externalAttrs(links.repo)}>Source ↗</a>}
+        </p>
+      </aside>
+    </div>
+
+    <hr class="rule" />
+
     <div class="prose">
       <Content />
     </div>
-    {entry.data.hub === 'ai-literacy' && (
-      <div class="prose hub">
-        <HubCollections />
-      </div>
-    )}
-    <p class="back">
-      <a href="/projects/">← All projects</a>
+    {
+      entry.data.hub === 'ai-literacy' && (
+        <div class="prose hub">
+          <HubCollections />
+        </div>
+      )
+    }
+    <p class="back label">
+      <a href="/projects/">All projects</a>
     </p>
   </article>
 </Base>
 
 <style>
-  article {
-    max-width: var(--measure);
+  .piece {
+    padding-block-start: 4rem;
   }
 
-  .kicker {
-    font-family: var(--font-mono);
-    font-size: var(--text--1);
-    color: var(--ink-soft);
+  .meta-line {
     display: flex;
-    align-items: center;
-    gap: 0.5rem;
     flex-wrap: wrap;
+    gap: 0 1.2rem;
+    margin-block-end: 1rem;
   }
 
+  .period {
+    color: var(--ink);
+  }
+
+  .meta-line a,
+  .meta a {
+    color: var(--ink-soft);
+  }
+
+  .meta-line a:hover,
+  .meta a:hover {
+    color: var(--ai);
+  }
 
   h1 {
-    font-size: var(--text-3);
-    margin-block: 0.6rem 0.9rem;
+    font-size: 2.1rem;
+    line-height: 1.15;
+    letter-spacing: -0.01em;
+    text-wrap: balance;
   }
 
   .lede {
-    font-size: var(--text-1);
+    margin-block-start: 0.9rem;
+    font-size: 1.2rem;
     line-height: 1.45;
     color: var(--ink-soft);
     text-wrap: pretty;
   }
 
-  .quicklinks {
-    font-family: var(--font-mono);
-    font-size: var(--text--1);
-    margin-block-start: 1.1rem;
-    display: flex;
-    gap: 1.5rem;
-    flex-wrap: wrap;
+  .rule {
+    grid-column: text-start / note-end;
+    border: 0;
+    border-block-start: 1px solid var(--line);
+    margin-block-start: 2.4rem;
+  }
+
+  /* the rule reaches the note column only when notes fill it */
+  .piece:not(:has(:global(.sidenote))) .rule {
+    grid-column: text;
+  }
+
+  .rail-area {
+    display: none;
   }
 
   .prose {
-    margin-block-start: 2.25rem;
+    margin-block-start: 2.4rem;
   }
 
   .back {
     margin-block-start: 3rem;
     border-block-start: 1px solid var(--line);
     padding-block-start: 1.1rem;
-    font-family: var(--font-mono);
-    font-size: var(--text--1);
   }
 
   .back a {
     color: var(--ink-soft);
-    text-decoration: none;
   }
 
-  .back a:hover {
-    color: var(--ink);
-    text-decoration: underline;
+  @media screen and (min-width: 85em) {
+    h1 {
+      font-size: 2.4rem;
+    }
+
+    .meta-line {
+      display: none;
+    }
+
+    .rail-area {
+      display: block;
+      grid-column: rail;
+      grid-row: 1 / span 3;
+      align-self: stretch;
+    }
+
+    .rail {
+      position: sticky;
+      inset-block-start: 2rem;
+      padding-block-start: 1.38rem;
+    }
+
+    .meta {
+      display: grid;
+      gap: 0.1rem;
+      justify-items: start;
+    }
+
+    .head {
+      grid-row: 1;
+    }
+
+    .rule {
+      grid-row: 2;
+    }
+
+    .prose:not(.hub) {
+      grid-row: 3;
+    }
+  }
+
+  @media (max-width: 47.49em) {
+    .piece {
+      padding-block-start: 2rem;
+    }
+
+    h1 {
+      font-size: 1.9rem;
+    }
   }
 </style>

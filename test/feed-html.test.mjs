@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { toHtml } from 'hast-util-to-html';
 import { escapeXml, feedHtml } from '../src/lib/feed-html.ts';
+import rehypeSidenotes from '../src/lib/rehype-sidenotes.ts';
 
 const SITE = 'https://ritchot.me';
 const PAGE = 'https://ritchot.me/writing/example/';
@@ -78,4 +80,35 @@ test('leaves absolute URLs untouched and tolerates a trailing-slash site', () =>
 test('escapeXml covers the four XML metacharacters, ampersand first', () => {
   assert.equal(escapeXml('a & b <c> "d"'), 'a &amp; b &lt;c&gt; &quot;d&quot;');
   assert.equal(escapeXml('&lt;'), '&amp;lt;');
+});
+
+test('strips the sidenote copies exactly as rehype-sidenotes writes them', () => {
+  const el = (tagName, properties = {}, children = []) => ({ type: 'element', tagName, properties, children });
+  const txt = (value) => ({ type: 'text', value });
+  const tree = {
+    type: 'root',
+    children: [
+      el('p', {}, [
+        txt('Watching it'),
+        el('sup', {}, [el('a', { dataFootnoteRef: true, href: '#user-content-fn-1' }, [txt('1')])]),
+        txt(', it felt.'),
+      ]),
+      el('section', { dataFootnotes: true, className: ['footnotes'] }, [
+        el('ol', {}, [
+          el('li', { id: 'user-content-fn-1' }, [
+            el('p', {}, [
+              txt('The note. '),
+              el('a', { dataFootnoteBackref: true, href: '#user-content-fnref-1' }, [txt('↩')]),
+            ]),
+          ]),
+        ]),
+      ]),
+    ],
+  };
+  rehypeSidenotes()(tree);
+  const page = toHtml(tree);
+  assert.ok(page.includes('<small class="sidenote"'), 'the plugin wrote a copy');
+  const out = feedHtml(page, SITE, PAGE);
+  assert.ok(!out.includes('sidenote'));
+  assert.equal(out.match(/The note\./g).length, 1);
 });

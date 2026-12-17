@@ -1,24 +1,67 @@
 ---
 import Base from '../layouts/Base.astro';
+import { sortedWriting, urlOf, formatShortDate, typeLabel } from '../lib/writing';
+import { readingTime } from '../lib/reading-time';
+
+const newest = (await sortedWriting()).slice(0, 3);
 ---
 
-<Base title="404 · ritchot.me">
-  <h1>404</h1>
-  <p class="kaomoji">¯\_(ツ)_/¯</p>
-  <p>There doesn't seem to be anything here!</p>
+<Base title="404 · ritchot.me" layout="leaf">
+  <div class="index span">
+    <h1>404</h1>
+    <p class="kaomoji">¯\_(ツ)_/¯</p>
+    <p class="line">There doesn't seem to be anything here!</p>
+    <div class="group span">
+      <p class="group-label label">Newest writing</p>
+      <hr class="group-rule" />
+      <ol class="rows span">
+        {
+          newest.map((entry) => {
+            const min = readingTime(entry.body ?? '');
+            const date = entry.data.date;
+            return (
+              <li class="row span">
+                <time class="row-rail label" datetime={date.toISOString().slice(0, 10)}>
+                  {formatShortDate(date)}
+                </time>
+                <div>
+                  <a class="row-title" href={urlOf(entry)}>{entry.data.title}</a>
+                  <p class="row-inline label">
+                    {formatShortDate(date)} · {typeLabel(entry.data.type)} · {min} min
+                  </p>
+                  <p class="row-summary">{entry.data.summary}</p>
+                </div>
+                <p class="row-note label">
+                  <span class="on-l">{formatShortDate(date)}</span>
+                  <span>{typeLabel(entry.data.type)} · {min} min</span>
+                </p>
+              </li>
+            );
+          })
+        }
+      </ol>
+    </div>
+    <p class="links label"><a href="/writing/">All writing</a> <a href="/">Home</a></p>
+  </div>
 </Base>
 
 <style>
-  h1 {
-    margin-block-end: 1rem;
-  }
-
   /* mono keeps the arms level; ツ has no glyph in either site face and
      falls back to a system font by design (no new fonts ship for it) */
   .kaomoji {
     font-family: var(--font-mono);
     font-size: var(--text-2);
     color: var(--ink-soft);
-    margin-block-end: 1rem;
+    margin-block: 1rem;
+  }
+
+  .links {
+    display: flex;
+    gap: 1.5rem;
+    margin-block-start: 2.4rem;
+  }
+
+  .links a {
+    color: var(--ink-soft);
   }
 </style>
