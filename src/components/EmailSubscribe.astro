@@ -172,12 +172,6 @@ import { NEWSLETTER_ENDPOINT } from '../lib/newsletter';
     opacity: 1;
   }
 
-  /* focus darkens the field's hairline; the caret does the rest */
-  input:focus-visible {
-    outline: none;
-    border-color: var(--ink);
-  }
-
   button {
     font-family: var(--font-mono);
     font-size: var(--text--1);
@@ -307,6 +301,8 @@ import { NEWSLETTER_ENDPOINT } from '../lib/newsletter';
     color: var(--ink);
   }
 
+  /* focus takes the site's accent outline, so this darker hairline marks
+     the invalid state alone */
   input[aria-invalid='true'] {
     border-color: var(--ink);
   }
