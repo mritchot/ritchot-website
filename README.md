@@ -5,14 +5,14 @@
   <a href="https://ritchot.me/writing/">Writing</a> ·
   <a href="https://ritchot.me/projects/">Projects</a> ·
   <a href="https://ritchot.me/resume/">Resume</a> ·
-  <a href="https://ritchot.me/about/">About</a>
+  <a href="https://ritchot.me/about/">About</a> ·
+  <a href="https://ritchot.me/subscribe/">Subscribe</a>
 </p>
 
 ## Notable writing
 
 - [what I talk about when I talk about lifting](https://ritchot.me/writing/what-i-talk-about-when-i-talk-about-lifting/) — a knee injury took the gym away for a while, and made me look at how much of my life runs on structure.
 - [fun things with my smart mirror](https://ritchot.me/writing/fun-things-with-my-smart-mirror/) — turning the dead intercom mirror in my rented apartment into the display I wanted.
-- [I built an AI Literacy course](https://ritchot.me/writing/i-built-an-ai-literacy-course/) — expanding a capstone into a four-module AI literacy program in roughly 210 hours, and what that compression says about the future of learning and development.
 - [reflections, and the state of LLMs at the end of 2025](https://ritchot.me/writing/reflections-and-the-state-of-llms-at-the-end-of-2025/) — a year-end look at LLMs becoming ordinary software, and why 2026 is for building instead of benchmarking.
 - [GPT-5 has come a long way in Mathematics](https://ritchot.me/writing/gpt-5-has-come-a-long-way-in-mathematics/) — re-running last year's CEMC test against GPT-5: 98% per-attempt accuracy ends the era of unreliable AI mathematics.
 - [on writing, and an MIT study](https://ritchot.me/writing/on-writing-and-an-mit-study/) — the MIT "Your Brain on ChatGPT" study is being misread: what it actually shows, and where its methodology wobbles.
@@ -22,10 +22,7 @@
 
 - [AI Literacy for the Modern Workforce](https://ritchot.me/projects/ai-literacy-platform/) — a four-module, research-grounded AI literacy program on a custom-built platform, live at [ritchot.me/courses/ai-literacy](https://ritchot.me/courses/ai-literacy/).
 - [JP-Startpage](https://ritchot.me/projects/jp-startpage/) — a keyboard-first browser startpage styled as a pseudo-Japanese terminal, shipped as a Manifest V3 extension for Chrome and Firefox.
-
-## Implementation
-
-Static site. Every page works with JavaScript disabled.
+- [Smart Mirror](https://ritchot.me/projects/smart-mirror/) — a launcher that turned the dead intercom mirror in my rented apartment into a clock, weather, and calendar display that still takes the lobby's calls.
 
 ## AI diligence
 
