@@ -5,7 +5,7 @@ links:
   live: "https://mritchot.github.io/jp-startpage/"
   repo: "https://github.com/mritchot/jp-startpage"
 weight: 2
-summary: "A keyboard-first browser startpage styled as a pseudo-Japanese terminal, shipped as a Manifest V3 extension for Chrome and Firefox."
+summary: "A keyboard-first browser startpage styled as a pseudo-Japanese terminal."
 ---
 A startpage with a pseudo-Japanese terminal aesthetic with functionality that I wish regular startpages or new tabs had. Functional and efficient, with the ability to customize links and efficiently navigate to those links within 3 keystrokes. Comes with the ability to customize a quote and image rotation. Everything is configurable from the 設定 CONFIG tray in the corner. The official extension syncs across machines through the browser profile, or across browsers through a secret GitHub Gist.
 

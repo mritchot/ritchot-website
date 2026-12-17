@@ -22,8 +22,8 @@
 ## Projects
 
 - [AI Literacy for the Modern Workforce](https://ritchot.me/projects/ai-literacy-platform/) — a four-module, research-grounded AI literacy program on a custom-built platform, live at [ritchot.me/courses/ai-literacy](https://ritchot.me/courses/ai-literacy/).
-- [JP-Startpage](https://ritchot.me/projects/jp-startpage/) — a keyboard-first browser startpage styled as a pseudo-Japanese terminal, shipped as a Manifest V3 extension for Chrome and Firefox.
-- [Smart Mirror](https://ritchot.me/projects/smart-mirror/) — a launcher that turned the dead intercom mirror in my rented apartment into a clock, weather, and calendar display that still takes the lobby's calls.
+- [JP-Startpage](https://ritchot.me/projects/jp-startpage/) — a keyboard-first browser startpage styled as a pseudo-Japanese terminal.
+- [Smart Mirror](https://ritchot.me/projects/smart-mirror/) — a launcher that turned the dead intercom mirror in my rented apartment into a clock, weather, and calendar display.
 
 ## AI diligence
 

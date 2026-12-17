@@ -14,6 +14,7 @@ interface Experience {
   org: string;
   location: string;
   period: string;
+  webOnly?: boolean;
   bullets: string[];
 }
 interface EducationNote {
@@ -129,8 +130,9 @@ const personLd = {
         <span class="item">
           <Icon name="github" /><a href={contact.github} {...externalAttrs(contact.github)}>GitHub</a>
         </span>
-        <span aria-hidden="true">·</span>
-        <span class="item">
+        <!-- the website link is print-only: on the site it points to itself -->
+        <span aria-hidden="true" class="print-only">·</span>
+        <span class="item print-only">
           <Icon name="globe" /><a href={contact.website} {...externalAttrs(contact.website)}>Website</a>
         </span>
       </p>
@@ -177,7 +179,7 @@ const personLd = {
       <h2 id="rs-experience">Experience</h2>
       {
         experience.map((job) => (
-          <div class="entry">
+          <div class:list={['entry', { 'web-only': job.webOnly }]}>
             <h3>{job.title}</h3>
             <p class="meta">
               <strong>{job.org}</strong>
@@ -684,6 +686,16 @@ const personLd = {
     .entry,
     .certgroup {
       margin-block-start: 0.4rem;
+    }
+
+    /* web-only entries stay off the PDF; the entry after one takes its
+       first-entry spacing, so the print layout is unchanged */
+    .web-only {
+      display: none;
+    }
+
+    .web-only + .entry {
+      margin-block-start: 0;
     }
 
     .bullets {
