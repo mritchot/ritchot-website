@@ -3,18 +3,22 @@
 The Fontsource latin subset leaves the arrow out, so the "↗" on external links
 fell back to a system font. This copies the one glyph, its advance and its
 hinting from the full IBM Plex Mono Regular TTF of the same release. Every
-glyph already in the subset keeps its bytes. Run it with the venv that
-build-serif.sh sets up from requirements.txt:
+glyph already in the subset keeps its bytes. It then runs rename.py, which
+names the family Ritchot Mono. IBM reserves the name "Plex" under the OFL.
+Run it with the venv that build-serif.sh sets up from requirements.txt:
 
   python scripts/fonts/add-mono-arrow.py IBMPlexMono-Regular.ttf
 
 The source must be the release the subset came from (2.3): the script checks
 the version string and that every glyph the two files share has the same
 outline, and stops otherwise. Run it on the Fontsource file, not on its own
-output; it refuses a subset that already has the arrow.
+output; it refuses a subset that already has the arrow. To rebuild the shipped
+file, restore the Fontsource file to the target path first (git history holds
+it, on the commit that added the subsets).
 """
 
 import os
+import subprocess
 import sys
 
 from fontTools.ttLib import TTFont
@@ -70,7 +74,16 @@ def main(source_path):
         if table.isUnicode():
             table.cmap[ADD] = name
     dst.flavor = 'woff2'
-    dst.save(TARGET)
+    # rename.py writes TARGET from a temporary file. A failed rename leaves the
+    # Fontsource file in place, and the script can run again.
+    tmp = TARGET + '.tmp'
+    rename = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'rename.py')
+    try:
+        dst.save(tmp)
+        subprocess.run([sys.executable, '-I', rename, tmp, 'Ritchot Mono', TARGET], check=True)
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
     print(f'added U+2197 as {name} to {os.path.relpath(TARGET, ROOT)}')
 
 
