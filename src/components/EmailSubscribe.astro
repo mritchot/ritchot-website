@@ -13,7 +13,7 @@ import { NEWSLETTER_ENDPOINT } from '../lib/newsletter';
 
 <section class="email-sub" aria-labelledby="email-sub-h">
   <h2 id="email-sub-h">Email</h2>
-  <p>Subscribe for free to hear when I publish something new.</p>
+  <p>Subscribe for free to my newsletter.</p>
   <form method="post" action={NEWSLETTER_ENDPOINT}>
     <label for="email-sub-input">Email address</label>
     <input
@@ -41,6 +41,7 @@ import { NEWSLETTER_ENDPOINT } from '../lib/newsletter';
   type Result = 'ok' | 'invalid' | 'limited' | 'fallback';
 
   const MESSAGES: Partial<Record<Result, string>> = {
+    // read out by screen readers only; on screen the tick shows it
     ok: 'If this address is new to the list, a confirmation email is on its way.',
     invalid: "That address doesn't look right. Check it and try again.",
     limited: 'Too many tries. Wait a minute and try again.',
@@ -67,7 +68,7 @@ import { NEWSLETTER_ENDPOINT } from '../lib/newsletter';
   }
 
   if (form && input && button && msg) {
-    const say = (text: string, tone?: 'error') => {
+    const say = (text: string, tone?: 'error' | 'quiet') => {
       msg.textContent = text;
       if (tone) msg.dataset.tone = tone;
       else delete msg.dataset.tone;
@@ -95,7 +96,7 @@ import { NEWSLETTER_ENDPOINT } from '../lib/newsletter';
         setTimeout(() => {
           if (button.dataset.state === 'done') button.dataset.settled = '';
         }, 400);
-        say(MESSAGES.ok!);
+        say(MESSAGES.ok!, 'quiet');
       } else if (result === 'fallback') {
         // Buttondown's own page finishes the signup, CAPTCHA included
         HTMLFormElement.prototype.submit.call(form);
@@ -290,6 +291,16 @@ import { NEWSLETTER_ENDPOINT } from '../lib/newsletter';
      screen reader is already watching it when the answer arrives */
   .msg:empty {
     position: absolute;
+  }
+
+  /* the success line is for screen readers; the tick shows it on screen */
+  .msg[data-tone='quiet'] {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
   .msg[data-tone='error'] {

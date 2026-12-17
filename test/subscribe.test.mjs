@@ -429,32 +429,40 @@ test('the address never reaches console output or a response body', async () => 
       [post(), { ...ENV, SUBSCRIBE_GLOBAL: limiter(new Error(ADDRESS)) }, buttondown().deps],
       [post({ headers: { ...SAME, origin: 'https://evil.example' } }), ENV, buttondown().deps],
       [post({ email: `${ADDRESS}@` }), ENV, buttondown().deps],
+      [post(), ENV, buttondown(new TypeError(`fetch failed for ${ADDRESS}`)).deps],
     ];
     for (const [req, env, deps] of runs) bodies.push(await (await handleSubscribe(req, env, deps)).text());
   } finally {
     Object.assign(console, saved);
   }
   for (const text of [...lines, ...bodies]) assert.ok(!text.toLowerCase().includes(ADDRESS.toLowerCase()), text);
-  // The only output is Buttondown's status code on an unexpected answer,
-  // and a note when a 400 carries no code.
-  assert.ok(lines.length > 0);
-  for (const line of lines) assert.match(line, /^subscribe: Buttondown answered (\d{3}|400 without a code)$/);
+  // The only output is Buttondown's status code with the call's time, a
+  // note when a 400 carries no code, and the time of a call that failed.
+  assert.ok(lines.some((line) => / did not answer, \d+ ms$/.test(line)));
+  for (const line of lines) {
+    assert.match(line, /^subscribe: Buttondown (answered \d{3} in \d+ ms|answered 400 without a code|did not answer, \d+ ms)$/);
+  }
 });
 
 test('a 400 without a code is logged, whether it reads as a collision or falls back', async () => {
   const lines = [];
-  const saved = console.warn;
-  console.warn = (...args) => lines.push(args.map(String).join(' '));
+  const saved = { log: console.log, warn: console.warn };
+  console.log = (...args) => lines.push(`log ${args.map(String).join(' ')}`);
+  console.warn = (...args) => lines.push(`warn ${args.map(String).join(' ')}`);
   try {
     const collision = await handleSubscribe(post(), ENV, buttondown(400, { detail: 'This subscriber already exists.' }).deps);
     assert.deepEqual(await answer(collision), { status: 200, result: 'ok' });
-    assert.deepEqual(lines, ['subscribe: Buttondown answered 400 without a code']);
+    assert.equal(lines.length, 2);
+    assert.equal(lines[0], 'warn subscribe: Buttondown answered 400 without a code');
+    assert.match(lines[1], /^log subscribe: Buttondown answered 400 in \d+ ms$/);
     lines.length = 0;
     const other = await handleSubscribe(post(), ENV, buttondown(400, { detail: 'Request blocked.' }).deps);
     assert.deepEqual(await answer(other), { status: 503, result: 'fallback' });
-    assert.deepEqual(lines, ['subscribe: Buttondown answered 400 without a code', 'subscribe: Buttondown answered 400']);
+    assert.equal(lines.length, 2);
+    assert.equal(lines[0], 'warn subscribe: Buttondown answered 400 without a code');
+    assert.match(lines[1], /^warn subscribe: Buttondown answered 400 in \d+ ms$/);
   } finally {
-    console.warn = saved;
+    Object.assign(console, saved);
   }
 });
 
@@ -475,7 +483,8 @@ test('timing: every answer after the Buttondown call takes at least the floor', 
     ['fallback', slow(20, 500, { detail: 'oops' }), 'fallback'],
     ['network error', slow(20, new TypeError('fetch failed')), 'fallback'],
   ];
-  const saved = console.warn;
+  const saved = { log: console.log, warn: console.warn };
+  console.log = () => {};
   console.warn = () => {};
   try {
     for (const [name, deps, result] of runs) {
@@ -487,7 +496,7 @@ test('timing: every answer after the Buttondown call takes at least the floor', 
       assert.ok(ms >= floorMs - 2, `${name}: ${ms.toFixed(1)} ms`);
     }
   } finally {
-    console.warn = saved;
+    Object.assign(console, saved);
   }
   // Answers before the call do not wait.
   const start = performance.now();
