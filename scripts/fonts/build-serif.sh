@@ -10,6 +10,8 @@
 # Steps: subset to the shipped codepoints and features, pin optical size at 14,
 # limit weight to 400-700 (two instancer passes: one pass rounds some advances
 # one unit wider), then carryover.py copies the shipped OS/2, gasp and prep.
+# Last, rename.py names the family Ritchot Serif. Adobe reserves the name
+# "Source" under the OFL.
 set -eu
 # a fixed head.modified, so the same sources always give the same bytes
 export SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-1797292800}"  # 2026-12-15 UTC
@@ -39,6 +41,7 @@ for row in \
   "$V/fonttools" varLib.instancer -q "$WORK/$1-sub.ttf" opsz=14 -o "$WORK/$1-opsz14.ttf"
   "$V/fonttools" varLib.instancer -q "$WORK/$1-opsz14.ttf" wght=400:700 -o "$WORK/$1-wght.ttf"
   "$V/python" -I "$HERE/carryover.py" "$WORK/$1-wght.ttf" "$ROOT/public/fonts/$3.woff2" "$WORK/$3.woff2"
+  "$V/python" -I "$HERE/rename.py" "$WORK/$3.woff2" "Ritchot Serif"
   mv "$WORK/$3.woff2" "$ROOT/public/fonts/$3.woff2"
   echo "built public/fonts/$3.woff2"
 done
