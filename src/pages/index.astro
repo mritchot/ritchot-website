@@ -10,7 +10,7 @@ const latest = (await sortedWriting()).slice(0, 4);
 const selected = (await sortedProjects())[0];
 ---
 
-<Base title="Michael Ritchot" description="Michael Ritchot, AI Lead: writing on AI literacy and learning design, plus projects and a resume.">
+<Base title="Michael Ritchot" description="Michael Ritchot">
   <Hero>
     <WritingList entries={latest} compact slot="latest" />
     {selected && <ProjectCard project={selected} compact slot="project" />}

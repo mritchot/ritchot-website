@@ -57,15 +57,15 @@ export default function rehypeSidenotes() {
     const section = findSection(tree);
     if (!section) return;
 
-    // iOS renders the bare return arrow (U+21A9) as emoji; the variation
-    // selector U+FE0E forces text presentation everywhere
+    // the back link is an up arrow (U+2191), which the serif font has; it
+    // lacks the return arrow (U+21A9), and iOS draws that one as emoji
     const fixBackrefs = (node: Parent): void => {
       for (const child of node.children as RootContent[]) {
         if (!isElement(child)) continue;
         if (child.properties?.dataFootnoteBackref !== undefined) {
           for (const c of child.children) {
-            if (c.type === 'text' && c.value.includes('\u21A9') && !c.value.includes('\uFE0E')) {
-              c.value = c.value.replaceAll('\u21A9', '\u21A9\uFE0E');
+            if (c.type === 'text' && c.value.includes('\u21A9')) {
+              c.value = c.value.replaceAll('\u21A9\uFE0E', '\u2191').replaceAll('\u21A9', '\u2191');
             }
           }
         } else {
