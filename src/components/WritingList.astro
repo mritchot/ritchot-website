@@ -58,19 +58,6 @@ const { entries, compact = false } = Astro.props;
     flex-wrap: wrap;
   }
 
-  /* mobile: date / type / reading time on three lines */
-  @media (max-width: 480px) {
-    .meta {
-      flex-direction: column;
-      align-items: flex-start;
-      gap: 0.3rem;
-    }
-
-    .meta > [aria-hidden] {
-      display: none;
-    }
-  }
-
   .compact {
     gap: 0.95rem;
   }

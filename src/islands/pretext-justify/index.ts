@@ -18,11 +18,12 @@
  *     element is ever cloned or split — links stay single focusable
  *     elements and sidenote floats keep their native anchors.
  *
- * Honesty guards: a paragraph is restored to its untouched clone whenever
- * the rendered geometry disagrees with the plan (unexpected line count or
- * horizontal overflow). Paragraphs at or above the initial viewport are
- * never touched, so the swap is invisible and CLS is 0 by construction.
- * Printing restores every paragraph to the baseline first.
+ * Honesty guards: a paragraph gets its text back from its untouched clone
+ * whenever the rendered geometry disagrees with the plan (unexpected line
+ * count or horizontal overflow); its elements stay in place, so focus and
+ * an open sidenote sheet survive. Paragraphs at or above the initial
+ * viewport are never touched, so the swap is invisible and CLS is 0 by
+ * construction. Printing restores every paragraph to the baseline first.
  */
 import { prepareWithSegments } from '@chenglou/pretext';
 import { breakParagraph, type Item, type ShyRef } from './kp';
@@ -491,10 +492,38 @@ function enhance(cand: Candidate): void {
   stats.enhanced++;
 }
 
+/** Put the clone's text back around the live elements. Enhancement replaces
+ * only text nodes (with text and .kp-s/.kp-h spans), so every other element
+ * is the original and stays where it is: a link keeps focus, and an open
+ * sidenote sheet stays open. Returns false if the element structure no
+ * longer matches the clone. */
+function restoreText(live: Element, orig: Element): boolean {
+  const kept: Element[] = [];
+  for (const child of [...live.childNodes]) {
+    const el = child.nodeType === Node.ELEMENT_NODE ? (child as Element) : null;
+    if (el && !el.matches('.kp-s, .kp-h')) kept.push(el);
+    else child.remove();
+  }
+  let k = 0;
+  for (const o of orig.childNodes) {
+    if (o.nodeType !== Node.ELEMENT_NODE) {
+      live.insertBefore(o.cloneNode(), kept[k] ?? null);
+      continue;
+    }
+    const el = kept[k++];
+    if (!el || el.tagName !== (o as Element).tagName) return false;
+    // enhancement never touches a sidenote's subtree
+    if (!el.classList.contains('sidenote') && !restoreText(el, o as Element)) return false;
+  }
+  return k === kept.length;
+}
+
 function restore(cand: Candidate): void {
   if (!cand.enhanced) return;
   cand.p.classList.remove('kp');
-  cand.p.replaceChildren(...cand.clone.cloneNode(true).childNodes);
+  if (!restoreText(cand.p, cand.clone)) {
+    cand.p.replaceChildren(...cand.clone.cloneNode(true).childNodes);
+  }
   cand.enhanced = false;
 }
 

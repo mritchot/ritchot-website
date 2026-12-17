@@ -40,7 +40,8 @@ const tocHeadings = headings.filter(
   (h) => h.depth >= 2 && h.depth <= 3 && h.slug !== 'footnote-label',
 );
 const showToc = tocHeadings.length >= 3;
-const sections = tocHeadings.filter((h) => h.depth === 2).length;
+// the summary counts every entry the contents list shows
+const sections = `${tocHeadings.length} ${tocHeadings.length === 1 ? 'section' : 'sections'}`;
 const { date, updated, type } = entry.data;
 
 const canonical = new URL(Astro.url.pathname, Astro.site);
@@ -138,7 +139,7 @@ const articleLd = {
     {
       showToc && (
         <details class="toc-inline">
-          <summary class="label">Contents, {sections} sections</summary>
+          <summary class="label">Contents, {sections}</summary>
           <nav aria-label="Contents" data-toc>
             <ol>
               {tocHeadings.map((h) => (
@@ -438,6 +439,11 @@ const articleLd = {
     .prevnext {
       grid-template-columns: 1fr;
       gap: 1.4rem;
+    }
+
+    /* one column: the empty slot for a missing neighbor holds no row */
+    .prevnext > span {
+      display: none;
     }
 
     .prevnext a[rel='next'] {
