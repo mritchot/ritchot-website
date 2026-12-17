@@ -40,8 +40,9 @@ that ships inside the package, generalized to mixed-font rich text.
   engine's sub-pixel drift can overflow a line; pass 2 measures each
   rendered line (ranges anchored on the forced breaks) and corrects its
   spans to end 0.4px from the edge — closed-loop, engine-independent.
-- **Honesty guards**: the island restores a paragraph to its pristine
-  clone if the break count or any line's extent disagrees with the plan.
+- **Honesty guards**: the island puts a paragraph's original text back if
+  the break count or any line's extent disagrees with the plan. Its links
+  and sidenotes stay in place, so focus and an open sidenote survive.
   It enhances only paragraphs below the initial viewport, so the reader
   never sees the change and CLS stays 0. On resize, every paragraph whose
   width or font size changed returns to the baseline at once, and the
