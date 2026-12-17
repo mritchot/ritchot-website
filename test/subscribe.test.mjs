@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { handleSubscribe, isSameOrigin, isValidEmail, limitKey } from '../src/worker/subscribe.ts';
-import worker, { SubscribeGate } from '../src/worker/index.ts';
+import worker from '../src/worker/index.ts';
 
 const ORIGIN = 'https://ritchot.me';
 const ENDPOINT = `${ORIGIN}/api/subscribe`;
@@ -47,52 +47,6 @@ function limiter(success) {
       if (success instanceof Error) throw success;
       return { success };
     },
-  };
-}
-
-/** A stand-in for the SUBSCRIBE_GATE namespace. `allow` is true or false for
- *  a 204 or 429 answer, a status number, or an Error to throw. It keeps the
- *  names asked for and each request the gate was sent. */
-function gate(allow = true, delayMs = 0) {
-  const names = [];
-  const requests = [];
-  return {
-    names,
-    requests,
-    idFromName(name) {
-      names.push(name);
-      return { name };
-    },
-    get(id) {
-      return {
-        async fetch(url, init) {
-          requests.push({ id, url, init });
-          if (delayMs) await new Promise((r) => setTimeout(r, delayMs));
-          if (allow instanceof Error) throw allow;
-          const status = typeof allow === 'number' ? allow : allow ? 204 : 429;
-          return new Response(null, { status });
-        },
-      };
-    },
-  };
-}
-
-/** The namespace with one real SubscribeGate behind it, on memory storage. */
-function realGate() {
-  const stored = new Map();
-  const storage = {
-    async get(key) {
-      return structuredClone(stored.get(key));
-    },
-    async put(key, value) {
-      stored.set(key, structuredClone(value));
-    },
-  };
-  const object = new SubscribeGate({ storage }, {});
-  return {
-    stored,
-    idFromName: (name) => ({ name }),
-    get: () => ({ fetch: (url, init) => object.fetch(new Request(url, init)) }),
   };
 }
 
@@ -233,81 +187,6 @@ test('limiter key: CF-Connecting-IPv6 is ignored beside a real IPv4 address', as
   await handleSubscribe(post({ headers }), { ...ENV, SUBSCRIBE_LIMIT: lim }, bd.deps);
   assert.deepEqual(lim.keys, ['203.0.113.9']);
   assert.equal(JSON.parse(bd.calls[0].init.body).ip_address, '203.0.113.9');
-});
-
-test('gate: a refusal, an error, or any other answer is 503 fallback without calling Buttondown', async () => {
-  const perIp = limiter(true);
-  for (const allow of [false, new Error('gate failed'), 500, 200]) {
-    const gt = gate(allow);
-    const bd = buttondown();
-    const env = { ...ENV, SUBSCRIBE_LIMIT: perIp, SUBSCRIBE_GATE: gt };
-    for (const ip of ['203.0.113.9', '198.51.100.7', '2001:db8:9:9::1']) {
-      const res = await handleSubscribe(post({ headers: { ...SAME, 'cf-connecting-ip': ip } }), env, bd.deps);
-      assert.deepEqual(await answer(res), { status: 503, result: 'fallback' }, `${allow} ${ip}`);
-    }
-    // One instance for every reader, named the same each time.
-    assert.deepEqual(gt.names, ['global', 'global', 'global']);
-    assert.equal(gt.requests.length, 3);
-    assert.equal(bd.calls.length, 0);
-  }
-});
-
-test('gate: counts only requests that would call Buttondown; a missing binding allows', async () => {
-  // A per-reader refusal or an invalid address never reaches it.
-  const gt = gate(true);
-  await handleSubscribe(post(), { ...ENV, SUBSCRIBE_LIMIT: limiter(false), SUBSCRIBE_GATE: gt }, buttondown().deps);
-  await handleSubscribe(post(), { ...ENV, SUBSCRIBE_LIMIT: limiter(new Error('binding failed')), SUBSCRIBE_GATE: gt }, buttondown().deps);
-  await handleSubscribe(post({ email: 'ab.co' }), { ...ENV, SUBSCRIBE_GATE: gt }, buttondown().deps);
-  assert.equal(gt.requests.length, 0);
-  // Allowed passes through.
-  const bd = buttondown();
-  assert.deepEqual(await answer(await handleSubscribe(post(), { ...ENV, SUBSCRIBE_GATE: gt }, bd.deps)), { status: 200, result: 'ok' });
-  assert.equal(gt.requests.length, 1);
-  assert.equal(bd.calls.length, 1);
-  // Without the binding, with or without the per-reader one, requests go through.
-  for (const env of [ENV, { ...ENV, SUBSCRIBE_LIMIT: limiter(true) }]) {
-    const open = buttondown();
-    assert.deepEqual(await answer(await handleSubscribe(post(), env, open.deps)), { status: 200, result: 'ok' });
-    assert.equal(open.calls.length, 1);
-  }
-});
-
-test('gate: its request carries nothing from the reader', async () => {
-  const gt = gate(true);
-  await handleSubscribe(post(), { ...ENV, SUBSCRIBE_GATE: gt }, buttondown().deps);
-  await handleSubscribe(post({ email: 'other.reader@example.net', headers: { ...SAME, 'cf-connecting-ip': '198.51.100.7' } }), { ...ENV, SUBSCRIBE_GATE: gt }, buttondown().deps);
-  const [a, b] = gt.requests;
-  assert.deepEqual(a, b);
-  assert.equal(a.url, 'https://gate/');
-  assert.deepEqual(a.init, { method: 'POST' });
-});
-
-test('gate: the real object allows five calls, then sends the sixth reader to Buttondown\'s page', async () => {
-  const gt = realGate();
-  const bd = buttondown();
-  const results = [];
-  for (let i = 1; i <= 6; i += 1) {
-    const headers = { ...SAME, 'cf-connecting-ip': `203.0.113.${i}` };
-    results.push(await answer(await handleSubscribe(post({ headers }), { ...ENV, SUBSCRIBE_LIMIT: limiter(true), SUBSCRIBE_GATE: gt }, bd.deps)));
-  }
-  assert.deepEqual(results, [...Array(5).fill({ status: 200, result: 'ok' }), { status: 503, result: 'fallback' }]);
-  assert.equal(bd.calls.length, 5);
-  assert.equal(gt.stored.get('gate').count, 5);
-});
-
-test('gate: a collision takes a slot like a creation, so a later refusal says nothing about an address', async () => {
-  // Five calls that each find the address already on the list use up the
-  // minute exactly as five creations do.
-  for (const [status, body] of [[201, { id: 'sub_1', type: 'unactivated' }], [400, { code: 'email_already_exists', detail: 'exists' }]]) {
-    const gt = realGate();
-    const bd = buttondown(status, body);
-    for (let i = 0; i < 5; i += 1) {
-      assert.deepEqual(await answer(await handleSubscribe(post(), { ...ENV, SUBSCRIBE_GATE: gt }, bd.deps)), { status: 200, result: 'ok' });
-    }
-    assert.deepEqual(await answer(await handleSubscribe(post(), { ...ENV, SUBSCRIBE_GATE: gt }, bd.deps)), { status: 503, result: 'fallback' });
-    assert.equal(bd.calls.length, 5);
-    assert.equal(gt.stored.get('gate').count, 5);
-  }
 });
 
 test('body: over 4 KB answers 413 fallback, by declared length or by counting a stream', async () => {
@@ -511,8 +390,6 @@ test('the address never reaches console output or a response body', async () => 
       [post(), {}, buttondown().deps],
       [post(), { ...ENV, SUBSCRIBE_LIMIT: limiter(false) }, buttondown().deps],
       [post(), { ...ENV, SUBSCRIBE_LIMIT: limiter(new Error(ADDRESS)) }, buttondown().deps],
-      [post(), { ...ENV, SUBSCRIBE_GATE: gate(false) }, buttondown().deps],
-      [post(), { ...ENV, SUBSCRIBE_GATE: gate(new Error(ADDRESS)) }, buttondown().deps],
       [post({ headers: { ...SAME, origin: 'https://evil.example' } }), ENV, buttondown().deps],
       [post({ email: `${ADDRESS}@` }), ENV, buttondown().deps],
       [post(), ENV, buttondown(new TypeError(`fetch failed for ${ADDRESS}`)).deps],
@@ -635,22 +512,6 @@ test('timing: every answer after the Buttondown call takes at least the floor', 
   await handleSubscribe(post({ email: 'ab.co' }), ENV, slow(0, 201, {}));
   assert.ok(performance.now() - start < floorMs);
 
-  // The floor starts once the gate allows the call, so the gate's time adds
-  // to the floor and never uses it up. A refusal answers without waiting.
-  const gateMs = 150;
-  console.log = () => {};
-  try {
-    const t0 = performance.now();
-    await handleSubscribe(post(), { ...ENV, SUBSCRIBE_GATE: gate(true, gateMs) }, slow(20, 201, { id: 'sub_1' }));
-    const allowed = performance.now() - t0;
-    assert.ok(allowed >= gateMs + floorMs - 2, `allowed: ${allowed.toFixed(1)} ms`);
-    const t1 = performance.now();
-    await handleSubscribe(post(), { ...ENV, SUBSCRIBE_GATE: gate(false, gateMs) }, slow(20, 201, { id: 'sub_1' }));
-    const refused = performance.now() - t1;
-    assert.ok(refused >= gateMs - 2 && refused < gateMs + floorMs, `refused: ${refused.toFixed(1)} ms`);
-  } finally {
-    Object.assign(console, saved);
-  }
 });
 
 test('index.ts routes /api/subscribe before the assets binding and never records it', async () => {
@@ -672,9 +533,4 @@ test('index.ts routes /api/subscribe before the assets binding and never records
   // The stand-in assets binding does answer other paths, so the check above means something.
   await worker.fetch(new Request(`${ORIGIN}/subscribe/`), env, ctx);
   assert.deepEqual(touched, ['assets']);
-});
-
-test('index.ts exports the gate class that wrangler.jsonc binds as SUBSCRIBE_GATE', () => {
-  assert.equal(typeof SubscribeGate, 'function');
-  assert.equal(typeof SubscribeGate.prototype.fetch, 'function');
 });

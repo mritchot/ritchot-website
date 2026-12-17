@@ -16,9 +16,6 @@ export interface SubscribeEnv {
   SITE_HOST?: string;
   /** Per reader, keyed by limitKey(), and counted per Cloudflare location. */
   SUBSCRIBE_LIMIT?: RateLimit;
-  /** The global gate on calls to Buttondown (./gate.ts): one Durable Object
-   *  that every location shares. */
-  SUBSCRIBE_GATE?: DurableObjectNamespace;
 }
 
 /** The one call that leaves the Worker, so tests can replace it. */
@@ -69,7 +66,6 @@ const INVALID = new Set(['email_invalid', 'email_empty']);
 // Any other 400 without a code falls back.
 const COLLISION = /\balready\s+(?:exists|subscribed|a\s+subscriber|on\s+(?:the|your)\s+list)\b/i;
 const DAILY_CAP = /\bimports?\b/i;
-const GATE_NAME = 'global';
 // Buttondown's subscriber types are lower-case words joined by underscores.
 // An address cannot match, so the type warning never carries one.
 const TYPE_NAME = /^[a-z_]{1,32}$/;
@@ -114,14 +110,8 @@ export async function handleSubscribe(
   if (!body) return reply('fallback', 413);
   const email = await emailField(body, request.headers.get('content-type'));
   if (email === null || !isValidEmail(email)) return reply('invalid');
-  // The global gate counts only requests that would call Buttondown. When it
-  // refuses or fails, the reader finishes on Buttondown's own page.
-  if (!(await gateAllows(env.SUBSCRIBE_GATE))) return reply('fallback');
-
   // Every answer after the call waits for the floor, so the time to answer
-  // does not show whether Buttondown created a subscriber. The floor starts
-  // after the gate, whose time does not depend on the address, so only
-  // Buttondown's time counts against it.
+  // does not show whether Buttondown created a subscriber.
   const floor = new Promise<void>((resolve) => setTimeout(resolve, deps.floorMs ?? 0));
   const started = Date.now();
   let res: Response;
@@ -167,20 +157,6 @@ async function allows(limiter: RateLimit | undefined, key: string): Promise<bool
     return (await limiter.limit({ key })).success;
   } catch {
     return null;
-  }
-}
-
-/** Asks the global gate for one call to Buttondown: true to go on. A refusal
- *  or a failure is false. A missing binding allows. The request carries
- *  nothing from the reader. */
-async function gateAllows(gate: DurableObjectNamespace | undefined): Promise<boolean> {
-  if (!gate) return true;
-  try {
-    const res = await gate.get(gate.idFromName(GATE_NAME)).fetch('https://gate/', { method: 'POST' });
-    await res.body?.cancel().catch(() => {});
-    return res.status === 204;
-  } catch {
-    return false;
   }
 }
 
