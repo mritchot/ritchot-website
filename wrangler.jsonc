@@ -6,8 +6,8 @@
   // The Worker (src/worker/) handles every request that reaches it:
   //   POST /hit: the page-view beacon. It records the view to D1.
   //   POST /api/subscribe: the newsletter signup. It adds the address through
-  //     Buttondown's API with the BUTTONDOWN_API_KEY secret and never
-  //     touches D1.
+  //     Buttondown's API with the BUTTONDOWN_API_KEY secret, after the
+  //     SUBSCRIBE_GATE Durable Object allows the call, and never touches D1.
   //   /courses/ai-literacy/: handed to the course's own Worker (COURSE).
   //   Everything else: served unchanged from dist/ through the assets binding.
   // Feed and document GETs, the course's PDFs included, are recorded to D1 in
@@ -42,19 +42,34 @@
       "database_id": "8b4450e2-029b-4532-8ab9-ca5593348376"
     }
   ],
-  // Limits for /api/subscribe. Counts are approximate and kept per Cloudflare
-  // location. Each namespace id must be unique within the account. Without a
-  // binding the Worker allows every request.
+  // The per-reader limit for /api/subscribe: five posts a minute per reader,
+  // keyed on the full IPv4 address or the /64 prefix of an IPv6 address.
+  // Counts are approximate and kept per Cloudflare location, so posts spread
+  // over several locations are counted apart. The namespace id must be unique
+  // within the account. Without the binding the Worker allows every request.
+  // A refusal answers "limited".
   "ratelimits": [
-    // Five posts a minute per reader: the full IPv4 address, or the /64
-    // prefix of an IPv6 address. A refusal answers "limited".
-    { "name": "SUBSCRIBE_LIMIT", "namespace_id": "7301", "simple": { "limit": 5, "period": 60 } },
-    // One call to Buttondown a minute across all readers, on one constant
-    // key, to slow bursts spread over many addresses. Only a valid address
-    // that passed the per-reader limit counts. A refusal answers "fallback",
-    // and the reader finishes on Buttondown's own page.
-    { "name": "SUBSCRIBE_GLOBAL", "namespace_id": "7302", "simple": { "limit": 1, "period": 60 } }
-  ]
+    { "name": "SUBSCRIBE_LIMIT", "namespace_id": "7301", "simple": { "limit": 5, "period": 60 } }
+  ],
+  // The global gate for /api/subscribe: one Durable Object
+  // (src/worker/gate.ts), reached with idFromName("global"), that every
+  // location shares. It allows at most five calls to Buttondown in any
+  // rolling minute and 80 in a UTC day, under Buttondown's 100 a day. The
+  // day's count and the times of the last minute's calls live in the
+  // object's storage, so neither resets when the object leaves memory. Only
+  // a valid address that passed the per-reader limit counts. A refusal or
+  // an error answers "fallback", and the reader finishes on Buttondown's
+  // own page. Without the binding the Worker allows every request.
+  "durable_objects": {
+    "bindings": [{ "name": "SUBSCRIBE_GATE", "class_name": "SubscribeGate" }]
+  },
+  // Creates the gate's class with SQLite storage. An applied entry never
+  // changes. Renaming or deleting the class needs a new tag; a code change
+  // does not. Only `wrangler deploy` applies a migration, and
+  // `wrangler versions upload` refuses one. A Worker with a Durable Object
+  // gets no Version URLs, and a rollback cannot return to a version from
+  // before this entry.
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["SubscribeGate"] }]
   // Secret, set in the dashboard or with `wrangler secret put VISITOR_SALT`:
   // a long random string mixed into the daily visitor hash. Without it the
   // Worker serves normally and records nothing.

@@ -14,11 +14,11 @@ export interface SubscribeEnv {
   BUTTONDOWN_API_KEY?: string;
   /** The production hostname, ritchot.me unless set. */
   SITE_HOST?: string;
-  /** Per reader: keyed by limitKey(). */
+  /** Per reader, keyed by limitKey(), and counted per Cloudflare location. */
   SUBSCRIBE_LIMIT?: RateLimit;
-  /** Site-wide: one constant key, so bursts spread over many addresses
-   *  are slowed too. */
-  SUBSCRIBE_GLOBAL?: RateLimit;
+  /** The global gate on calls to Buttondown (./gate.ts): one Durable Object
+   *  that every location shares. */
+  SUBSCRIBE_GATE?: DurableObjectNamespace;
 }
 
 /** The one call that leaves the Worker, so tests can replace it. */
@@ -69,7 +69,10 @@ const INVALID = new Set(['email_invalid', 'email_empty']);
 // Any other 400 without a code falls back.
 const COLLISION = /\balready\s+(?:exists|subscribed|a\s+subscriber|on\s+(?:the|your)\s+list)\b/i;
 const DAILY_CAP = /\bimports?\b/i;
-const GLOBAL_KEY = 'all';
+const GATE_NAME = 'global';
+// Buttondown's subscriber types are lower-case words joined by underscores.
+// An address cannot match, so the type warning never carries one.
+const TYPE_NAME = /^[a-z_]{1,32}$/;
 
 // Workers throw "Illegal invocation" when the global fetch is called as a
 // method of another object, so the default wraps it.
@@ -111,12 +114,14 @@ export async function handleSubscribe(
   if (!body) return reply('fallback', 413);
   const email = await emailField(body, request.headers.get('content-type'));
   if (email === null || !isValidEmail(email)) return reply('invalid');
-  // The site-wide limit counts only requests that would call Buttondown.
-  // When it refuses, the reader finishes on Buttondown's own page.
-  if ((await allows(env.SUBSCRIBE_GLOBAL, GLOBAL_KEY)) !== true) return reply('fallback');
+  // The global gate counts only requests that would call Buttondown. When it
+  // refuses or fails, the reader finishes on Buttondown's own page.
+  if (!(await gateAllows(env.SUBSCRIBE_GATE))) return reply('fallback');
 
   // Every answer after the call waits for the floor, so the time to answer
-  // does not show whether Buttondown created a subscriber.
+  // does not show whether Buttondown created a subscriber. The floor starts
+  // after the gate, whose time does not depend on the address, so only
+  // Buttondown's time counts against it.
   const floor = new Promise<void>((resolve) => setTimeout(resolve, deps.floorMs ?? 0));
   const started = Date.now();
   let res: Response;
@@ -126,7 +131,8 @@ export async function handleSubscribe(
       headers: { authorization: `Token ${key}`, 'content-type': 'application/json', accept: 'application/json' },
       // No `type`, so Buttondown applies double opt-in: the address stays
       // unactivated until the reader confirms by email. `regular` would skip
-      // that and let anyone sign up anyone. `ip_address` makes Buttondown's
+      // that and let anyone sign up anyone. outcome() warns when a new
+      // subscriber has any other type. `ip_address` makes Buttondown's
       // firewall judge the reader rather than this Worker.
       body: JSON.stringify(ip ? { email_address: email, ip_address: ip } : { email_address: email }),
       signal: AbortSignal.timeout(TIMEOUT_MS),
@@ -161,6 +167,20 @@ async function allows(limiter: RateLimit | undefined, key: string): Promise<bool
     return (await limiter.limit({ key })).success;
   } catch {
     return null;
+  }
+}
+
+/** Asks the global gate for one call to Buttondown: true to go on. A refusal
+ *  or a failure is false. A missing binding allows. The request carries
+ *  nothing from the reader. */
+async function gateAllows(gate: DurableObjectNamespace | undefined): Promise<boolean> {
+  if (!gate) return true;
+  try {
+    const res = await gate.get(gate.idFromName(GATE_NAME)).fetch('https://gate/', { method: 'POST' });
+    await res.body?.cancel().catch(() => {});
+    return res.status === 204;
+  } catch {
+    return false;
   }
 }
 
@@ -252,6 +272,10 @@ export function isValidEmail(email: string): boolean {
  *  server error, a redirect, and anything undocumented answer "fallback", so
  *  the reader can finish on Buttondown's page, which can show its CAPTCHA. */
 export async function outcome(res: Response): Promise<Result> {
+  if (res.status === 201) {
+    await checkType(res);
+    return 'ok';
+  }
   if (res.ok || res.status >= 500) {
     await res.body?.cancel().catch(() => {});
     return res.ok ? 'ok' : 'fallback';
@@ -275,6 +299,23 @@ export async function outcome(res: Response): Promise<Result> {
   // address fails Buttondown's pattern.
   if (res.status === 422 && Array.isArray(detail) && detail.some(atEmailField)) return 'invalid';
   return 'fallback';
+}
+
+/** Double opt-in holds only while the newsletter keeps it on, so a created
+ *  subscriber of any type but `unactivated` logs a warning with that type
+ *  alone. A body that is not JSON logs nothing. */
+async function checkType(res: Response): Promise<void> {
+  let body: unknown;
+  try {
+    body = await res.json();
+  } catch {
+    return;
+  }
+  if (body === null || typeof body !== 'object' || !('type' in body)) return;
+  const { type } = body as { type: unknown };
+  if (type === 'unactivated') return;
+  const name = typeof type === 'string' && TYPE_NAME.test(type) ? type : 'unknown';
+  console.warn(`subscribe: Buttondown created a subscriber of type ${name}, not unactivated`);
 }
 
 function atEmailField(item: unknown): boolean {
