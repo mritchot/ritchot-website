@@ -11,6 +11,7 @@
 
 ## Notable writing
 
+- [an ordinary IPO for an extraordinary claim, and “unusual” politics](https://ritchot.me/writing/an-ordinary-ipo-for-an-extraordinary-claim-and-unusual-politics/) — Anthropic's record IPO had an average first day and an ordinary first few weeks. The politics around it, from Jensen Huang's ouster to the fight over open-weight models, were not ordinary at all.
 - [what I talk about when I talk about lifting](https://ritchot.me/writing/what-i-talk-about-when-i-talk-about-lifting/) — a knee injury took the gym away for a while, and made me look at how much of my life runs on structure.
 - [fun things with my smart mirror](https://ritchot.me/writing/fun-things-with-my-smart-mirror/) — turning the dead intercom mirror in my rented apartment into the display I wanted.
 - [reflections, and the state of LLMs at the end of 2025](https://ritchot.me/writing/reflections-and-the-state-of-llms-at-the-end-of-2025/) — a year-end look at LLMs becoming ordinary software, and why 2026 is for building instead of benchmarking.
