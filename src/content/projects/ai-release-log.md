@@ -5,7 +5,7 @@ links:
   live: "https://aireleaselog.com/"
   repo: "https://github.com/mritchot/ai-release-log"
 weight: 2
-summary: "Announcements from AI labs in one list, collected from the labs' own sites."
+summary: "Announcements from AI labs in one list."
 ---
 I built this site after Anthropic released its [changelog for Claude](https://claude.com/changelog). If you have tried to keep up with releases, you may have noticed how difficult that can be. I found the format easier to digest, so I expanded it to all the AI labs I could collate. One place and easy to read!
 
