@@ -1,0 +1,154 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { loadDashboard, periodFor } from '../src/queries.ts';
+
+/** A D1 stand-in that records each statement and its arguments, and answers
+ *  with one row per statement keyed by the columns the SQL names. */
+function fakeDb() {
+  const stmts = [];
+  return {
+    stmts,
+    prepare(sql) {
+      return {
+        bind(...args) {
+          const st = { sql, args };
+          stmts.push(st);
+          return st;
+        },
+      };
+    },
+    async batch(list) {
+      return list.map(({ sql }) => {
+        if (sql.includes('courseFirstDay')) {
+          return {
+            results: [
+              { views: 100, uniques: 70, firstDay: '2026-09-08', courseViews: 40, courseUniques: 25, mainUniques: 50, courseFirstDay: '2026-11-03', mainFirstDay: '2026-09-08' },
+            ],
+          };
+        }
+        if (sql.includes('crawler = 1')) return { results: [{ views: 9, uniques: 2 }] };
+        if (sql.includes('courseViews')) return { results: [{ views: 30, uniques: 20, courseViews: 10, courseUniques: 6, mainUniques: 15 }] };
+        return { results: [] };
+      });
+    },
+  };
+}
+
+const TODAY = '2026-12-15';
+const NOW = Date.parse('2026-12-15T13:04:00Z') / 1000;
+
+for (const offset of [0, 8 * 3600]) {
+  for (const range of ['24h', '7', '30', '90', 'all']) {
+    test(`loadDashboard ${range}, offset ${offset}: numbered placeholders match the arguments`, async () => {
+      const db = fakeDb();
+      const { cur, prev } = periodFor(range, TODAY, NOW, offset);
+      const unit = range === '24h' ? 'hour' : range === 'all' ? 'month' : 'day';
+      const d = await loadDashboard(db, cur, prev, unit, TODAY, offset, 'UTC');
+      for (const { sql, args } of db.stmts) {
+        assert.doesNotMatch(sql, /\?(?!\d)/, `bare ? in ${sql}`);
+        const used = [...sql.matchAll(/\?(\d+)/g)].map((m) => Number(m[1]));
+        const highest = used.length ? Math.max(...used) : 0;
+        assert.equal(highest, args.length, sql);
+        assert.equal(new Set(used).size, highest, `a placeholder is skipped in ${sql}`);
+      }
+      const names = db.stmts.map((s) => s.sql);
+      const allTime = names.find((s) => s.includes('courseFirstDay'));
+      if (range === 'all') {
+        // the trail covers all time, so neither the all-time nor the prior statement runs
+        assert.equal(allTime, undefined);
+        assert.equal(d.total.prev, null);
+      } else {
+        for (const col of ['courseViews', 'courseUniques', 'mainUniques', 'courseFirstDay', 'mainFirstDay']) {
+          assert.match(allTime, new RegExp(`AS ${col}\\b`), col);
+        }
+        assert.deepEqual(d.course.allTime, { views: 40, uniques: 25, firstDay: '2026-11-03' });
+        assert.deepEqual(d.site.allTime, { views: 60, uniques: 50, firstDay: '2026-09-08' });
+        assert.deepEqual(d.course.prev, { views: 10, uniques: 6 });
+        assert.deepEqual(d.site.prev, { views: 20, uniques: 15 });
+        assert.deepEqual(d.total.prev, { views: 30, uniques: 20 });
+      }
+      assert.deepEqual(d.crawl, { views: 9, uniques: 2 });
+    });
+  }
+}
+
+/** A D1 stand-in holding view rows: the trail and the seed statements
+ *  answer with the stored rows inside their ts bounds. */
+function viewsDb(views) {
+  const stmts = [];
+  return {
+    stmts,
+    prepare(sql) {
+      return {
+        bind(...args) {
+          const st = { sql, args };
+          stmts.push(st);
+          return st;
+        },
+      };
+    },
+    async batch(list) {
+      return list.map(({ sql, args }) => {
+        const [lo, hi] = args;
+        const inside = (r) => (lo === undefined || r.ts >= lo) && (hi === undefined || r.ts < hi);
+        if (sql.includes("kind IN ('page', 'doc')")) return { results: views.filter(inside) };
+        if (/^SELECT day, visitor, ts, kind, path, referrer FROM/.test(sql)) return { results: views.filter((r) => r.kind === 'page' && inside(r)) };
+        return { results: [] };
+      });
+    },
+  };
+}
+
+const seedSql = (db) => db.stmts.find((s) => /^SELECT day, visitor, ts, kind, path, referrer FROM/.test(s.sql));
+
+test('loadDashboard: a visitor-day that straddles the window keeps its entry referrer', async () => {
+  const at = (iso) => Date.parse(iso) / 1000;
+  const view = (day, visitor, iso, path, referrer = null) => ({ day, visitor, ts: at(iso), kind: 'page', path, referrer, browser: 'Chrome', country: 'SG' });
+  const C = '/courses/ai-literacy/';
+  const views = [
+    // the UTC day before: another visitor-day, never read for the window
+    view('2026-12-07', 'a', '2026-12-07T23:00:00Z', '/', 'x.com'),
+    view('2026-12-08', 'a', '2026-12-08T15:56:23Z', C, 'linkedin.com'),
+    view('2026-12-08', 'a', '2026-12-08T16:02:00Z', `${C}#/module/1`),
+    view('2026-12-08', 'a', '2026-12-08T16:31:00Z', `${C}#/module/1/section/2`),
+    view('2026-12-08', 'b', '2026-12-08T09:00:00Z', '/', 'google.com'),
+    view('2026-12-08', 'b', '2026-12-08T17:00:00Z', '/writing/'),
+  ];
+  const offset = 8 * 3600;
+  const { cur, prev } = periodFor('7', TODAY, NOW, offset);
+  const db = viewsDb(views);
+  const d = await loadDashboard(db, cur, prev, 'day', TODAY, offset, 'Singapore');
+  // the window opens at Singapore midnight, 16:00 UTC; the seeds cover the hours before it that UTC day
+  assert.deepEqual(seedSql(db).args, [at('2026-12-08T00:00:00Z'), at('2026-12-08T16:00:00Z')]);
+  assert.deepEqual(d.course.referrers, [{ name: 'linkedin.com', views: 2, uniques: 1 }]);
+  assert.deepEqual(d.site.referrers, [{ name: 'google.com', views: 1, uniques: 1 }]);
+  // only the rows inside the window count
+  assert.deepEqual(d.total.page, { views: 3, uniques: 2 });
+  assert.deepEqual(d.course.pages.map((p) => p.path), [`${C}#/module/1`, `${C}#/module/1/section/2`]);
+});
+
+test('loadDashboard reads seeds only when the window opens after a UTC midnight', async () => {
+  const runs = [
+    ['7', 0, false],
+    ['30', 0, false],
+    ['all', 0, false],
+    ['all', 8 * 3600, false],
+    ['7', 8 * 3600, true],
+    ['90', 8 * 3600, true],
+    ['24h', 0, true],
+    ['24h', 8 * 3600, true],
+  ];
+  for (const [range, offset, seeded] of runs) {
+    const db = viewsDb([]);
+    const { cur, prev } = periodFor(range, TODAY, NOW, offset);
+    const unit = range === '24h' ? 'hour' : range === 'all' ? 'month' : 'day';
+    await loadDashboard(db, cur, prev, unit, TODAY, offset, 'UTC');
+    const seed = seedSql(db);
+    assert.equal(Boolean(seed), seeded, `${range} at offset ${offset}`);
+    if (seed) {
+      const [from, to] = seed.args;
+      assert.equal(from % 86400, 0);
+      assert.ok(to > from && to - from < 86400, `${range} at offset ${offset}`);
+    }
+  }
+});

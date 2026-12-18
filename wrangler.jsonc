@@ -11,7 +11,7 @@
   //   /courses/ai-literacy/: handed to the course's own Worker (COURSE).
   //   Everything else: served unchanged from dist/ through the assets binding.
   // Feed and document GETs, the course's PDFs included, are recorded to D1 in
-  // the background. Schema and dashboard live in the ritchot-stats repo.
+  // the background. Schema and dashboard live in `stats/`.
   "main": "src/worker/index.ts",
   "assets": {
     "directory": "./dist",
@@ -37,8 +37,8 @@
     {
       "binding": "STATS",
       "database_name": "ritchot-stats",
-      // Paste the id printed by `wrangler d1 create ritchot-stats` (run from
-      // the ritchot-stats repo, which owns the migrations) before merging.
+      // The id printed by `wrangler d1 create ritchot-stats`, run from
+      // `stats/`, which owns the migrations.
       "database_id": "8b4450e2-029b-4532-8ab9-ca5593348376"
     }
   ],

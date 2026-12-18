@@ -1,0 +1,1663 @@
+/* Dashboard styles on the ritchot.me design system. tokens.css and fonts.css
+ * beside this file are verbatim copies of the site's, as are the files in
+ * /fonts/ and /theme.js. The dashboard does not use the Source Serif 4 Text
+ * family that fonts.css declares. The reset, reading grid, labels, links,
+ * header, footer and contents rail below are ported from the site's
+ * redesign (global.css, layout.css, contents.css, Header.astro,
+ * Footer.astro) so the chrome matches; the figures, charts, tables and
+ * visitor rows are the dashboard's own. Colors come from the tokens only;
+ * the one accent is --ai, and in the charts it marks the main website. */
+
+/* --- reset --- */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+* {
+  margin: 0;
+}
+
+html {
+  font-size: var(--text-base);
+}
+
+body {
+  background: var(--ground);
+  color: var(--ink);
+  font-family: var(--font-serif);
+  font-size: var(--text-0);
+  line-height: var(--leading-body);
+  -webkit-text-size-adjust: 100%;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+svg {
+  display: block;
+  max-width: 100%;
+}
+
+h1,
+h2,
+h3 {
+  line-height: var(--leading-tight);
+  font-weight: 600;
+  text-wrap: balance;
+}
+
+/* --- links and focus: ink with an indigo underline, indigo on hover --- */
+
+a {
+  color: var(--ink);
+  text-decoration-line: underline;
+  text-decoration-color: color-mix(in srgb, var(--ai) 55%, transparent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.18em;
+}
+
+@media screen {
+  a {
+    transition: color 120ms ease-out, text-decoration-color 120ms ease-out;
+  }
+}
+
+a:hover {
+  color: var(--ai);
+  text-decoration-color: var(--ai);
+}
+
+:focus-visible {
+  outline: 2px solid var(--ai);
+  outline-offset: 2px;
+}
+
+/* --- reading grid (layout.css) ---
+ * A rail on the left, the text column, a note column on the right. The text
+ * column never widens; extra screen goes to the rails, then to type size,
+ * then to the outer margin. A column that is off collapses to zero.
+ *   XS  <480     17px text
+ *   S   480-759  18px text
+ *   M   760-1291 19px text
+ *   L   1292-1359     text, notes 13rem
+ *   XL  1360-1679     rail and notes 13rem growing to 16.3rem
+ *   XXL 1680-2199 20px rail and notes 14rem growing to 17.8rem, gutters 3rem
+ *   XXXL >=2200  21px rail and notes 16rem
+ * L starts at the first width where the centered text column leaves room
+ * for the notes on its right, so the column does not move when they
+ * appear. The empty space left of it (--lead) is the rail's width, so the
+ * rail appears in space that was already empty and the text does not jump
+ * at XL either. The text column is centered at every width.
+ * The header and footer span one frame, as on the site: the padded screen
+ * width up to 65rem, then rail start to note end. Its left edge moves
+ * smoothly at every width. The header switches to one row at 64em, as on
+ * the site; that switch is not a grid band. */
+
+:root {
+  --measure-text: 34rem;
+  --pad: 1.25rem;
+  --rail: 0px;
+  --gut-l: 0px;
+  --note: 0px;
+  --gut-r: 0px;
+  /* rail and gutter, text, gutter and notes at their L and XL widths */
+  --frame: calc(var(--measure-text) + 31rem);
+  --lead: 0px;
+  --text-track: minmax(0, var(--measure-text));
+}
+
+@media screen {
+  :root {
+    font-size: 106.25%;
+  }
+}
+
+/* the frame's side padding: 21.25px below 480px, rising to 28.5px at 760px,
+   so the header and footer edges do not step when the root size does */
+@media screen {
+  :root {
+    --pad: clamp(21.25px, 21.25px + (100vw - 480px) * 0.025893, 28.5px);
+  }
+}
+
+@media screen and (min-width: 30em) {
+  :root {
+    font-size: 112.5%;
+  }
+}
+
+@media screen and (min-width: 47.5em) {
+  :root {
+    font-size: 118.75%;
+  }
+}
+
+@media screen and (min-width: 80.75em) {
+  :root {
+    --note: 13rem;
+    --gut-r: 2.5rem;
+    /* empty space left of the text, up to the note side's width; the text
+       track is fixed so the lead never takes from it */
+    --lead: minmax(0, calc(var(--gut-r) + var(--note)));
+    --text-track: var(--measure-text);
+  }
+}
+
+@media screen and (min-width: 85em) {
+  :root {
+    --gut-l: 2.5rem;
+    /* the frame grows with the screen across each band, from 65rem here to
+       the next band's starting frame at its first width, so the header,
+       footer and rail edges never jump; the rail and the notes take the
+       growth. Band edges are in default ems (85em is 85rem / 1.1875 at this
+       root size), so the rate follows the reader's default text size. */
+    --frame: calc(65rem + (100vw - 85rem / 1.1875) * 0.390625);
+    --rail: calc((var(--frame) - var(--measure-text) - var(--gut-l) - var(--gut-r)) / 2);
+    --note: var(--rail);
+    --lead: 0px;
+  }
+}
+
+@media screen and (min-width: 105em) {
+  :root {
+    font-size: 125%;
+    --pad: 2rem;
+    --gut-l: 3rem;
+    --gut-r: 3rem;
+    /* 68rem (rail 14rem) at 1680px, 75.6rem at 2200px: XXXL's 72rem at 21px */
+    --frame: calc(68rem + (100vw - 105rem / 1.25) * 0.2923077);
+  }
+}
+
+@media screen and (min-width: 137.5em) {
+  :root {
+    font-size: 131.25%;
+    /* rail and notes 16rem; wider screens add to the outer margin */
+    --frame: 72rem;
+  }
+}
+
+/* .regrid repeats the template on an element that spans the page, for rows
+   inside a disclosure, where a subgrid cannot reach */
+.leaf,
+.regrid {
+  display: grid;
+  grid-template-columns:
+    [full-start] minmax(var(--pad), 1fr) var(--lead)
+    [rail-start] var(--rail) [rail-end] var(--gut-l)
+    [text-start] var(--text-track) [text-end]
+    var(--gut-r) [note-start] var(--note) [note-end]
+    minmax(var(--pad), 1fr) [full-end];
+  align-items: start;
+}
+
+.leaf > *,
+.regrid > *,
+.span > * {
+  grid-column: text;
+}
+
+/* a child that lays its own rows across all three columns */
+.leaf > .span,
+.regrid > .span,
+.span > .span {
+  grid-column: full;
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: start;
+}
+
+/* header and footer content: rail start to note end, or the padded screen
+   width when that is narrower than the frame */
+.frame {
+  inline-size: min(100% - 2 * var(--pad), var(--frame));
+  margin-inline: auto;
+}
+
+/* mono labels: meta, dates, rail headings. Sentence case, untracked. */
+.label {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  line-height: 1.5;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+h3.label {
+  font-weight: 400;
+}
+
+.vh,
+table.cont thead {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* --- browser surfaces --- */
+
+::selection {
+  background: color-mix(in srgb, var(--ai) 22%, var(--ground));
+}
+
+html {
+  scroll-padding-block-start: 2rem;
+  accent-color: var(--ai);
+  caret-color: var(--ai);
+  scrollbar-color: var(--line) transparent;
+}
+
+/* skip link: off screen until focused, as on the site */
+.skip-link {
+  position: absolute;
+  inset-inline-start: -100vw;
+  inset-block-start: 0;
+  z-index: 100;
+  background: var(--ground);
+  color: var(--ai);
+  padding: 0.5rem 1rem;
+}
+
+.skip-link:focus {
+  inset-inline-start: 0;
+}
+
+/* --- header (Header.astro): identity, then the ranges. Below 64em, two
+   rows: identity, then the ranges. --- */
+
+body > header {
+  border-block-end: 1px solid var(--line);
+  background: var(--ground);
+}
+
+.mast {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-areas: 'home sections';
+  align-items: end;
+  column-gap: 2rem;
+  padding-block: 1rem 0.95rem;
+  font-family: var(--font-mono);
+  font-size: var(--text--1);
+}
+
+.home,
+.home:hover {
+  grid-area: home;
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-content: start;
+  gap: 0.2rem 0.7rem;
+  color: var(--ink);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+/* the mark runs from the name's cap height to the role's baseline */
+.home .mark {
+  grid-row: 1 / span 2;
+  display: block;
+  block-size: 1.8rem;
+  inline-size: calc(1.8rem * 1229 / 652);
+  margin-block-start: 0.3rem;
+  overflow: visible;
+}
+
+.home .name,
+.home .role {
+  grid-column: 2;
+}
+
+.home .name {
+  font-family: var(--font-serif);
+  font-size: 1.05rem;
+  line-height: 1.2;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+}
+
+.home .role {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  line-height: 1.2;
+  color: var(--ink-soft);
+}
+
+.home:hover .name {
+  color: var(--ai);
+}
+
+.sections {
+  grid-area: sections;
+  justify-self: end;
+}
+
+.sections ul {
+  display: flex;
+  align-items: baseline;
+  gap: 1.25rem;
+  list-style: none;
+  padding: 0;
+}
+
+.sections a {
+  position: relative;
+  color: var(--ink-soft);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.sections a:hover,
+.sections a[aria-current='page'] {
+  color: var(--ink);
+}
+
+/* current range: a small indigo square under the label */
+.sections a[aria-current='page']::after {
+  content: '';
+  position: absolute;
+  inset-inline-start: 50%;
+  transform: translateX(-50%);
+  inset-block-end: -0.6em;
+  inline-size: 4px;
+  block-size: 4px;
+  background: var(--ai);
+}
+
+@media (max-width: 63.99em) {
+  .mast {
+    grid-template-columns: auto;
+    grid-template-areas:
+      'home'
+      'sections';
+    align-items: center;
+    gap: 0.3rem 1rem;
+    padding-block: 0.9rem 0;
+  }
+
+  .sections {
+    justify-self: start;
+    font-size: 0.8rem;
+  }
+
+  /* 44px tap targets */
+  .sections a {
+    display: inline-block;
+    padding-block: 0.75rem;
+    min-block-size: 2.75rem;
+  }
+
+  .sections a[aria-current='page']::after {
+    inset-block-end: 0.35rem;
+  }
+
+  /* the link covers the identity only, not the empty rest of the row */
+  .home {
+    justify-self: start;
+    padding-block: 0.2rem;
+    margin-block: -0.2rem;
+  }
+}
+
+/* phones: the five ranges keep one row down to 360px */
+@media (max-width: 29.99em) {
+  .sections {
+    font-size: 0.7rem;
+  }
+
+  .sections ul {
+    gap: 0.8rem;
+  }
+}
+
+/* the smallest phones */
+@media (max-width: 22.49em) {
+  .sections {
+    font-size: 0.62rem;
+  }
+
+  .sections ul {
+    gap: 0.6rem;
+  }
+}
+
+/* below 17.54em (281px) the mark would leave less than 2rem clear beside
+   the name, so it drops and the name and role stay */
+@media (max-width: 17.54em) {
+  .home .mark {
+    display: none;
+  }
+
+  .home {
+    column-gap: 0;
+  }
+}
+
+/* --- page --- */
+
+main {
+  flex: 1;
+  align-content: start;
+  padding-block: 4rem 0;
+}
+
+.span.head {
+  margin-block-start: 0;
+}
+
+.head h1 {
+  font-size: 2.4rem;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+}
+
+/* one row of a section: content in the text column, figures in the note
+   column from 80.75em; below that the figures follow the content */
+.blk {
+  margin-block-start: 2.2rem;
+}
+
+/* blocks and rows carry .span too; this must outrank .span > .span */
+.span.blk,
+.span.vrow {
+  align-items: baseline;
+}
+
+.note {
+  margin-block-start: 0.6rem;
+}
+
+.note span {
+  display: block;
+}
+
+dl.note {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(10rem, 100%), 1fr));
+  gap: 0.7rem 1.25rem;
+}
+
+dl.note dd {
+  color: var(--ink);
+}
+
+dl.note a {
+  color: inherit;
+}
+
+.head .note {
+  margin-block-start: 0.4rem;
+}
+
+@media screen and (min-width: 80.75em) {
+  .blk > .note {
+    grid-column: note;
+    grid-row: 1;
+    margin-block-start: 0;
+  }
+
+  .blk > :not(.note) {
+    grid-row: 1;
+  }
+
+  dl.note {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.85rem;
+  }
+}
+
+/* range, zone and contents below 85em, under the title */
+.intro {
+  margin-block-start: 1rem;
+}
+
+.range {
+  color: var(--ink);
+}
+
+.zone a {
+  color: var(--ink-soft);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.zone a:hover {
+  color: var(--ink);
+  text-decoration-line: underline;
+}
+
+.zone a[aria-current='true'] {
+  color: var(--ink);
+  text-decoration-line: underline;
+}
+
+.intro .range::after {
+  content: ' ·';
+  color: var(--ink-soft);
+}
+
+.intro .zone a {
+  display: inline-block;
+  margin-inline-start: 0.5em;
+}
+
+.spine,
+.toc-inline ol {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.toc-inline {
+  margin-block-start: 0.6rem;
+}
+
+details.toc-inline > summary.label {
+  padding-block: 0.75rem;
+}
+
+.toc-inline ol {
+  padding-block-end: 0.9rem;
+}
+
+.toc-inline a,
+.spine a {
+  display: block;
+  font-size: 0.8rem;
+  line-height: 1.35;
+  color: var(--ink-soft);
+  text-decoration: none;
+}
+
+.toc-inline a {
+  padding-block: 0.75rem;
+}
+
+@media screen {
+  .toc-inline a,
+  .spine a {
+    transition: color 120ms ease-out;
+  }
+}
+
+.toc-inline a:hover,
+.spine a:hover,
+.toc-inline a[aria-current='location'],
+.spine a[aria-current='location'] {
+  color: var(--ink);
+}
+
+/* rail (85em and up): range, zone and contents beside the title and every
+   section, to the end of Counting. Only the contents list sticks, as on the
+   site's essays; the range and zone leave with the title. /contents.js
+   marks the current section and sets the progress under the label. */
+.rail-area {
+  display: none;
+}
+
+.rail .zone {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 0.75rem;
+  margin-block-start: 0.35rem;
+}
+
+/* "Days in" on its own line, so the two zones share the next one */
+.rail .zone > span {
+  flex-basis: 100%;
+}
+
+.contents {
+  margin-block-start: 2.4rem;
+}
+
+.contents > .label {
+  position: relative;
+  padding-block-end: 0.45rem;
+  border-block-end: 1px solid var(--line);
+  margin-block-end: 0.7rem;
+}
+
+/* progress through the sections, on the rule's edge (contents.js sets
+   --progress every frame, so no transition) */
+.contents > .label::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: -1px;
+  block-size: 2px;
+  background: var(--ai);
+  transform-origin: left;
+  transform: scaleX(var(--progress, 0));
+}
+
+.spine {
+  border-inline-start: 1px solid var(--line);
+}
+
+/* the current entry: an indigo bar over the hairline */
+.spine a {
+  margin-inline-start: -1px;
+  padding: 0.3rem 0 0.3rem 0.85rem;
+}
+
+.spine a[aria-current='location'] {
+  box-shadow: inset 2px 0 0 var(--ai);
+}
+
+/* the rail scrolls, which clips an outset ring; draw it inside */
+.spine a:focus-visible {
+  outline-offset: -2px;
+}
+
+@media screen and (min-width: 85em) {
+  .intro {
+    display: none;
+  }
+
+  .rail-area {
+    display: block;
+    grid-column: rail;
+    /* the title (row 1) through Counting (row 7) */
+    grid-row: 1 / 8;
+    align-self: stretch;
+  }
+
+  /* the rail runs the height of its area; only the contents list in it
+     sticks and scrolls inside itself */
+  .rail {
+    block-size: 100%;
+    /* the range's first baseline on the title's */
+    padding-block-start: 1.38rem;
+  }
+
+  .rail > .contents {
+    position: sticky;
+    inset-block-start: 2rem;
+    max-block-size: calc(100dvh - 4rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+
+  .head { grid-row: 1; }
+  #overview { grid-row: 2; }
+  #site { grid-row: 3; }
+  #course { grid-row: 4; }
+  #audience { grid-row: 5; }
+  #visitors { grid-row: 6; }
+  #counting { grid-row: 7; }
+}
+
+/* --- sections --- */
+
+.sect {
+  margin-block-start: 3.6rem;
+}
+
+.sect > .rule {
+  grid-column: text-start / note-end;
+  border: 0;
+  border-block-start: 1px solid var(--line);
+  margin-block-end: 1.2rem;
+}
+
+.sect > .rule + .blk {
+  margin-block-start: 0;
+}
+
+.sect h2 {
+  font-size: 1.5rem;
+  line-height: 1.25;
+}
+
+.body h3,
+figcaption h3 {
+  margin-block-end: 0.55rem;
+}
+
+/* --- figures: three in a row at every width, no boxes --- */
+
+.figs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: auto auto auto;
+  column-gap: 1.25rem;
+  margin-block-end: 2rem;
+}
+
+.fig {
+  display: grid;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+}
+
+.fig .k {
+  align-self: end;
+}
+
+.fig .n {
+  font-size: 1.95rem;
+  font-weight: 600;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums lining-nums;
+  margin-block: 0.15rem 0.1rem;
+}
+
+.fig .d {
+  font-size: 0.68rem;
+}
+
+.nw {
+  white-space: nowrap;
+}
+
+/* --- charts --- */
+
+.trend {
+  margin: 0;
+}
+
+.chart {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 0.5rem;
+  row-gap: 0.35rem;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--ink-soft);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.chart .y {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  text-align: end;
+  /* one label taller than the plot and pulled up by half a label, so the
+     center of each label sits on its line */
+  block-size: calc(11rem + 1em);
+  margin-block: -0.5em;
+}
+
+.chart .bars {
+  inline-size: 100%;
+  block-size: 11rem;
+  /* the outline of the running bar keeps its edge on the baseline */
+  overflow: visible;
+}
+
+.chart .grid {
+  stroke: var(--line);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+/* the main website in indigo, the course in ink */
+.chart .u,
+.chart .s-course {
+  fill: var(--ink);
+}
+
+.chart.ai .u,
+.chart .s-main {
+  fill: var(--ai);
+}
+
+/* the bucket still running: an outline in the series color */
+.chart .bars rect.partial {
+  fill: transparent;
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+  shape-rendering: crispEdges;
+}
+
+.chart .bars .u.partial,
+.chart .bars .s-course.partial {
+  stroke: var(--ink);
+}
+
+.chart.ai .bars .u.partial,
+.chart .bars .s-main.partial {
+  stroke: var(--ai);
+}
+
+/* keeps ink and indigo apart, which measure under 3:1 against each other */
+.chart .gap {
+  stroke: var(--ground);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+/* one slot per bar, so each label sits under its bar */
+.chart .x {
+  grid-column: 2;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+}
+
+.chart .x span {
+  display: flex;
+  justify-content: center;
+  white-space: nowrap;
+}
+
+/* centered under the bar when the label fits its slot; otherwise the first
+   label overflows to the right and the last to the left. safe falls back to
+   the inline start, which rtl puts on the right; the labels are Latin
+   letters and digits, so their order does not change. */
+.chart .x span:first-child {
+  justify-content: safe center;
+}
+
+.chart .x span:last-child {
+  direction: rtl;
+  justify-content: safe center;
+}
+
+.legend {
+  margin-block-start: 0.6rem;
+}
+
+.sw {
+  display: inline-block;
+  inline-size: 0.7em;
+  block-size: 0.7em;
+  margin-inline-end: 0.35em;
+  vertical-align: -0.05em;
+}
+
+.key {
+  white-space: nowrap;
+}
+
+.legend .key + .key {
+  margin-inline-start: 0.6em;
+}
+
+.sw.u,
+.sw.s-course {
+  background: var(--ink);
+}
+
+.sw.u.ai,
+.sw.s-main {
+  background: var(--ai);
+}
+
+/* the running bucket: a section key in its series color; the overview's
+   outlines are both colors, so its key stays neutral */
+.sw.out {
+  box-shadow: inset 0 0 0 1px var(--ink-soft);
+}
+
+.sw.out.ink {
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+
+.sw.out.ai {
+  box-shadow: inset 0 0 0 1px var(--ai);
+}
+
+/* the lightest heat steps sit close to the ground; a hairline shows them */
+.legend .sw.h1,
+.legend .sw.h2,
+.legend .sw.h3,
+.legend .sw.h4 {
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+/* --- disclosures: per-day figures, the rest of a ranked table, contents,
+   visitor rows. A mono + that turns to − when open replaces the browser's
+   triangle; the alt text keeps it out of the accessible name. --- */
+
+summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+summary::-webkit-details-marker {
+  display: none;
+}
+
+/* the sign is a step larger and heavier than its label and in the ink, so
+   it reads as a control; its box stays 1.2 label ems wide, so the text
+   after it does not move */
+summary::before {
+  content: '+';
+  content: '+' / '';
+  display: inline-block;
+  font-size: 1.15em;
+  inline-size: calc(1.2em / 1.15);
+  line-height: 1;
+  font-family: var(--font-mono);
+  font-weight: 500;
+  color: var(--ink);
+}
+
+details[open] > summary::before {
+  content: '\2212';
+  content: '\2212' / '';
+}
+
+summary:hover::before,
+summary:focus-visible::before {
+  color: var(--ai);
+}
+
+@media screen {
+  summary::before {
+    transition: color 120ms ease-out;
+  }
+}
+
+details > summary.label {
+  padding-block: 0.4rem;
+}
+
+details > summary.label:hover {
+  color: var(--ink);
+}
+
+.rest .over {
+  margin-block-start: 0.4rem;
+}
+
+.per-day {
+  margin-block-start: 0.9rem;
+}
+
+.per-day table {
+  margin-block-start: 0.4rem;
+  max-inline-size: 30rem;
+}
+
+.rest {
+  position: relative;
+  margin-block-start: 0.2rem;
+}
+
+/* --- tables --- */
+
+table {
+  inline-size: 100%;
+  border-collapse: collapse;
+  font-size: var(--text--1);
+  font-variant-numeric: tabular-nums;
+}
+
+th,
+td {
+  padding: 0.4rem 0.45rem;
+  border-block-end: 1px solid var(--line);
+  text-align: start;
+  vertical-align: baseline;
+}
+
+th:first-child,
+td:first-child {
+  padding-inline-start: 0;
+}
+
+th:last-child,
+td:last-child {
+  padding-inline-end: 0;
+}
+
+thead th {
+  font-family: var(--font-mono);
+  font-weight: 400;
+  font-size: 0.7rem;
+  color: var(--ink-soft);
+  vertical-align: bottom;
+}
+
+tbody th {
+  font-weight: 400;
+}
+
+td.n,
+th.n {
+  text-align: end;
+  white-space: nowrap;
+  inline-size: 4.5rem;
+  font-family: var(--font-mono);
+}
+
+/* names wrap at spaces, and paths and hosts after each slash and dot, so a
+   name splits inside a word only when one segment cannot fit; a course part
+   name too long for a phone's column hyphenates */
+.name {
+  overflow-wrap: break-word;
+}
+
+.parts .name {
+  hyphens: auto;
+}
+
+/* path links carry no underline until hover, like the site's index titles */
+.name a {
+  text-decoration-line: none;
+}
+
+.name a:hover {
+  text-decoration-line: underline;
+}
+
+/* the bar sits on the first line of its row, beside the figures, when a
+   long name wraps */
+td.bar {
+  inline-size: 6.5rem;
+  vertical-align: baseline;
+}
+
+svg.bar {
+  display: inline-block;
+  vertical-align: middle;
+  inline-size: 100%;
+  block-size: 6px;
+}
+
+svg.bar rect {
+  fill: var(--ink-faint);
+}
+
+.empty {
+  color: var(--ink-soft);
+  font-style: italic;
+  font-size: var(--text--1);
+}
+
+/* course parts: two row groups, named as the course names them */
+.parts tr.grp th {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--ink-soft);
+  padding-block-start: 1.1rem;
+}
+
+.parts tbody:first-of-type tr.grp th {
+  padding-block-start: 0.6rem;
+}
+
+/* module sections: each row shaded by share of its first section. The
+   steps are mixes of --ink, the course's color, into the ground. Light ink
+   on a dark ground gains contrast fast, so dark steps are lighter mixes.
+   The ceiling keeps ink text above 4.5:1 in both themes (5.5:1 light,
+   5.2:1 dark on the top step). */
+:root {
+  --heat-1: 10%;
+  --heat-2: 20%;
+  --heat-3: 32%;
+  --heat-4: 45%;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --heat-1: 12%;
+    --heat-2: 20%;
+    --heat-3: 28%;
+    --heat-4: 36%;
+  }
+}
+
+:root[data-theme='dark'] {
+  --heat-1: 12%;
+  --heat-2: 20%;
+  --heat-3: 28%;
+  --heat-4: 36%;
+}
+
+.heat {
+  table-layout: fixed;
+}
+
+.heat th,
+.heat td {
+  border: 0;
+  padding: 0.35rem 0.3rem;
+}
+
+.heat .corner {
+  inline-size: 11rem;
+  padding-inline-start: 0;
+}
+
+.heat tbody th {
+  padding-inline-start: 0;
+}
+
+.heat thead th {
+  border-block-end: 1px solid var(--line);
+}
+
+/* "Section" over the number row */
+.heat th.secs {
+  border-block-end: 0;
+  padding-block-end: 0;
+}
+
+.heat .mabbr {
+  display: none;
+}
+
+.heat th.n,
+.heat td.n {
+  inline-size: auto;
+  text-align: center;
+  font-size: 0.7rem;
+}
+
+.heat td.n {
+  border: 1px solid var(--line);
+}
+
+.heat tbody th {
+  white-space: nowrap;
+  padding-inline-end: 0.6rem;
+}
+
+.heat .h0 {
+  color: var(--ink-soft);
+}
+
+.h1 {
+  background: color-mix(in srgb, var(--ink) var(--heat-1), var(--ground));
+}
+
+.h2 {
+  background: color-mix(in srgb, var(--ink) var(--heat-2), var(--ground));
+}
+
+.h3 {
+  background: color-mix(in srgb, var(--ink) var(--heat-3), var(--ground));
+}
+
+.h4 {
+  background: color-mix(in srgb, var(--ink) var(--heat-4), var(--ground));
+}
+
+/* --- visitors: ledger rows, the time above the entry, meta in the note column --- */
+
+.rows {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.sect > .rows {
+  margin-block-start: 0.8rem;
+}
+
+.vrow {
+  padding-block: 0.65rem;
+}
+
+/* The time is a line above the entry, in the text column, at every width;
+   from 85em the rail beside it keeps the contents. A one-step row shows
+   its meta under the entry; a row that opens carries its meta inside the
+   summary, so it stays above the steps. */
+.vrow > .v-rail {
+  grid-row: 1;
+}
+
+.vrow > .v-body {
+  grid-row: 2;
+}
+
+.vrow > .v-note {
+  grid-row: 3;
+}
+
+.vrow:not(.one) > .v-note {
+  display: none;
+}
+
+/* a hairline under each row, from the text to the note column, clear of
+   the rail's contents */
+.vrow::after {
+  content: '';
+  grid-column: text-start / note-end;
+  grid-row: 4;
+  border-block-end: 1px solid var(--line);
+  margin-block-start: 0.65rem;
+}
+
+.v-inline {
+  display: block;
+}
+
+/* the + hangs left of the entry, so entries line up with the plain rows:
+   the label size times the step up, and a margin equal to the box */
+.visitor > summary::before {
+  font-size: calc(0.75rem * 1.15);
+  margin-inline-start: calc(-1.2em / 1.15);
+}
+
+/* the gaps between entry, count and tag sit on the trailing side, so a
+   count or tag that wraps starts flush with the text column */
+.entry {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  margin-inline-end: 0.4rem;
+  transition: color 120ms ease-out;
+}
+
+a.entry {
+  text-decoration-line: none;
+}
+
+a.entry:hover {
+  text-decoration-line: underline;
+}
+
+.visitor > summary:hover .entry {
+  color: var(--ai);
+}
+
+.count {
+  margin-inline-end: 0.4rem;
+  white-space: nowrap;
+}
+
+.tag {
+  padding-inline: 0.35em;
+  border: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+.steps {
+  list-style: none;
+  padding: 0.45rem 0 0.1rem;
+  font-size: var(--text--1);
+}
+
+.steps li {
+  padding-block: 0.1rem;
+  overflow-wrap: anywhere;
+}
+
+.steps time {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+  margin-inline-end: 0.5rem;
+}
+
+.sect > .more {
+  grid-column: full;
+}
+
+/* the summary starts where the text column does: the grid's columns, not
+   the frame, which is wider than the columns below 85em. The text column
+   is centered, no closer to the left edge than the pad and rail allow and
+   no closer to the right edge than the gutter, notes and pad allow. This
+   holds in every band because the lead track, or from 85em the rail and
+   its gutter, match the note side's width. */
+.more > summary {
+  inline-size: fit-content;
+  margin-block-start: 0.8rem;
+  margin-inline-start: max(
+    var(--pad) + var(--rail) + var(--gut-l),
+    min((100% - var(--measure-text)) / 2, 100% - var(--pad) - var(--measure-text) - var(--gut-r) - var(--note))
+  );
+}
+
+@media screen and (min-width: 80.75em) {
+  /* beside the time and the entry, so a two-line note does not push the
+     entry away from its time */
+  .vrow > .v-note,
+  .vrow:not(.one) > .v-note {
+    display: block;
+    grid-column: note;
+    grid-row: 1 / span 2;
+  }
+
+  .v-inline {
+    display: none;
+  }
+
+  /* country and browser on one line, the referrer on the next */
+  .v-note .v-sep {
+    display: none;
+  }
+
+  .v-note .v-ref {
+    display: block;
+  }
+}
+
+/* --- counting --- */
+
+.counting {
+  font-size: 0.9rem;
+  line-height: 1.6;
+  color: var(--ink-soft);
+}
+
+.counting p + p {
+  margin-block-start: 0.7rem;
+}
+
+.counting code {
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+}
+
+/* --- footer (Footer.astro) --- */
+
+body > footer {
+  margin-block-start: 4rem;
+  border-block-start: 1px solid var(--line);
+  font-family: var(--font-mono);
+  font-size: var(--text--1);
+  color: var(--ink-soft);
+}
+
+body > footer .inner {
+  padding-block: 0.9rem 1rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+}
+
+body > footer a {
+  color: var(--ink-soft);
+  text-decoration: none;
+}
+
+body > footer a:hover {
+  color: var(--ink);
+}
+
+/* the copyright, a hairline, then the theme control */
+body > footer .end {
+  display: flex;
+  align-items: baseline;
+  gap: 1rem;
+}
+
+body > footer .rights {
+  font-size: 0.7rem;
+}
+
+/* theme control: "Theme" in soft ink, the setting in ink. The hairline
+   is the button's ::before, drawn 1rem outside its box: it hides with the
+   button and stays outside the focus ring. Space is reserved statically;
+   /theme.js flips visibility on. */
+.theme-toggle {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6em;
+  min-block-size: 0.95rem;
+  margin-inline-start: calc(1rem + 1px);
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: var(--font-mono);
+  font-size: var(--text--1);
+  line-height: 1;
+  color: var(--ink-soft);
+  cursor: pointer;
+  visibility: hidden;
+}
+
+.theme-toggle::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: calc(-1rem - 1px);
+  border-inline-start: 1px solid var(--line);
+}
+
+.theme-toggle:hover {
+  color: var(--ink);
+}
+
+.theme-state {
+  min-inline-size: 5ch;
+  text-align: end;
+  color: var(--ink);
+}
+
+@media (scripting: none) {
+  .theme-toggle {
+    display: none;
+  }
+}
+
+/* below 64em: 44px tap targets, and the copyright and theme control take
+   their own row */
+@media (max-width: 63.99em) {
+  body > footer .inner {
+    padding-block: 0.25rem 0.35rem;
+    row-gap: 0;
+  }
+
+  body > footer .inner > p > a {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 2.75rem;
+  }
+
+  body > footer .end {
+    flex-basis: 100%;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0;
+  }
+
+  .theme-toggle {
+    min-block-size: 2.75rem;
+    min-inline-size: 2.75rem;
+    margin-inline-start: 0;
+  }
+
+  .theme-toggle::before {
+    display: none;
+  }
+}
+
+/* --- narrow screens --- */
+
+/* 44px tap targets for the zone links and every disclosure; a table's
+   name link fills its cell */
+@media (max-width: 63.99em) {
+  .intro .zone a {
+    padding-block: 0.75rem;
+    margin-block: -0.75rem;
+  }
+
+  th.name a {
+    display: block;
+    padding-block: 0.4rem;
+    margin-block: -0.4rem;
+  }
+
+  .toc-inline {
+    margin-block-start: 0.75rem;
+  }
+
+  summary {
+    display: block;
+  }
+
+  details > summary.label {
+    padding-block: 0.75rem;
+  }
+}
+
+/* 90 days: the last two labels sit 14 bars apart and the last is pushed
+   left to fit, so they keep the phone's every-other-label rule up to 512px */
+@media (max-width: 31.99em) {
+  .chart .x[data-step='14'] .alt {
+    visibility: hidden;
+  }
+}
+
+@media (max-width: 47.49em) {
+  main {
+    padding-block-start: 2rem;
+  }
+
+  .head h1 {
+    font-size: 1.9rem;
+  }
+}
+
+@media (max-width: 29.99em) {
+  .fig .n {
+    font-size: 1.6rem;
+  }
+
+  /* "Total visitors" stays on one line in a phone's figure column from 360px */
+  .fig .k {
+    font-size: 0.69rem;
+  }
+
+  /* "vs prior period" stays whole in a phone's figure column from 360px */
+  .fig .d {
+    font-size: 0.65rem;
+  }
+
+  .figs {
+    column-gap: 0.5rem;
+  }
+
+  .chart .bars {
+    block-size: 8.5rem;
+  }
+
+  .chart .y {
+    block-size: calc(8.5rem + 1em);
+  }
+
+  /* 7 and 90 days: every other date label */
+  .chart .x .alt {
+    visibility: hidden;
+  }
+
+  /* tables give the name column the room; Share carries the bar's figure */
+  th,
+  td {
+    padding-inline: 0.3rem;
+  }
+
+  td.n,
+  th.n {
+    inline-size: 3.1rem;
+  }
+
+  td.bar {
+    inline-size: 3.25rem;
+  }
+
+  .heat th,
+  .heat td {
+    padding-inline: 0.15rem;
+  }
+
+  /* the corner word stays for screen readers */
+  .heat .corner .mword {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .heat .corner {
+    inline-size: 1.9rem;
+  }
+}
+
+/* row headers read M1 to M4; the word stays for screen readers */
+@media (max-width: 47.49em) {
+  .heat .mname {
+    display: none;
+  }
+
+  .heat .mabbr {
+    display: inline;
+  }
+
+  .heat tbody .mword {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+@media (min-width: 30em) and (max-width: 47.49em) {
+  .heat .corner {
+    inline-size: 3.6rem;
+  }
+}
+
+/* audience tables below 47.5em: the bar drops and the figures narrow, so
+   the name column keeps room for whole words */
+@media (max-width: 47.49em) {
+  .aud .bar {
+    display: none;
+  }
+
+  .aud td.n,
+  .aud th.n {
+    inline-size: 3.1rem;
+  }
+}
+
+/* the smallest phones: date labels a step smaller so a week's fit, and
+   three-digit heat cells fit their column */
+@media (max-width: 22.49em) {
+  .chart {
+    font-size: 0.62rem;
+  }
+
+  .heat th.n,
+  .heat td.n {
+    font-size: 0.6rem;
+    padding-inline: 0.05rem;
+  }
+
+  .fig .nw {
+    white-space: normal;
+  }
+
+  /* the audience figures take half the padding, and the last one, beside
+     the hidden bar column, none at the end, so the tables stay inside the
+     content box */
+  .aud th.n,
+  .aud td.n {
+    padding-inline: 0.15rem;
+  }
+
+  .aud .n:nth-last-child(2) {
+    padding-inline-end: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
