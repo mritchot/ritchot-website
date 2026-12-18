@@ -2,7 +2,7 @@
 title: "GPT-5 has come a long way in Mathematics"
 date: 2025-11-23
 type: analysis
-summary: "Re-running last year's CEMC test against GPT-5: 98% per-attempt accuracy ends the era of unreliable AI mathematics, and institutional responses have not kept pace."
+summary: "Re-running last year's CEMC test against GPT-5. 98% per-attempt accuracy ends the era of unreliable AI mathematics."
 ---
 **Key Points**
 * I will no longer be running this specific test as an individual again. I no longer doubt an LLM's ability to solve secondary Mathematics problems.
