@@ -2,7 +2,7 @@
 title: "reflections, and the state of LLMs at the end of 2025"
 date: 2026-01-09
 type: essay
-summary: "A year-end look at LLMs becoming ordinary software: world models, the autonomy slider, the local-compute wall, and why 2026 is for building instead of benchmarking."
+summary: "A year-end look at LLMs becoming ordinary software."
 ---
 **Key Points**
 * The public perception of Large Language Models (LLMs) is shifting from "superintelligence" to standard software infrastructure. While the novelty is fading, widespread adoption remains relatively low, and the industry now has to demonstrate utility beyond the initial hype cycle.
