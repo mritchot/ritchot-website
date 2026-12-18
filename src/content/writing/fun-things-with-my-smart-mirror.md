@@ -3,7 +3,7 @@ title: "fun things with my smart mirror"
 date: 2026-09-10
 type: essay
 summary: "The intercom mirror in my rented apartment sat unplugged for a year. Fable and I turned it into the display I wanted."
-updated: 2026-09-13
+updated: 2026-12-18
 ---
 When I moved into my new apartment, one of the things I was curious about was the [Vercon Smart Intercom Mirror](https://verconsmartmirror.com/product/smart-intercom-mirror/). It touted a full smart home environment, ties to the intercom, etc. I generally never bought into smart home systems (there is a [joke](https://x.com/PPathole/status/1116670170980859905) here somewhere about a software engineer and keeping an axe for his toaster) but I decided hey, I'm renting the place, this could be cool to try out.
 
@@ -80,3 +80,5 @@ Benedict Evans wrote last week about [AI, tools and transformation](https://www.
 The models are extraordinary at the part I am worst at, the volume, and no help at all with the part I care about, the wanting. Evans's open question is whether the transformation comes from handing everyone a model or from the new things a few people build with one. I do not know. For me the change is smaller and better: I can now take on a project like this whenever the fancy hits me, and finish it before the fancy leaves.
 
 Update, 13 September 2026: the launcher's code is on [GitHub](https://github.com/mritchot/vercon-smart-mirror).
+
+Update, 18 December 2026: I have moved out of the apartment, so the project is now archived.
