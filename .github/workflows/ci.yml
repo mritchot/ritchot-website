@@ -25,3 +25,7 @@ jobs:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
       - run: npm test
       - run: npm run build
+      # The stats Worker: its own lockfile, then type check and tests, which
+      # include the schema check against the collector.
+      - run: npm ci --prefix stats
+      - run: npm run build --prefix stats

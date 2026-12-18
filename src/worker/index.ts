@@ -3,7 +3,7 @@
  *  beacon (src/islands/hit/) after the reader's first interaction; feed and
  *  document GETs are recorded as they are served. Rows go to the shared
  *  `ritchot-stats` D1 database in the background. No cookie is set and no
- *  address is stored. Schema and dashboard live in the ritchot-stats repo.
+ *  address is stored. Schema and dashboard live in `stats/`.
  *  Requests under /courses/ai-literacy/ go to the course's own Worker through
  *  the COURSE binding; its PDFs are counted here, and its app reports each
  *  route to /hit with its own beacon. POST /api/subscribe is the newsletter
@@ -27,6 +27,7 @@ import {
   visitorHash,
   type Kind,
 } from './lib.ts';
+import { SCHEMA } from './schema.ts';
 import { handleSubscribe } from './subscribe.ts';
 
 interface Env {
@@ -49,9 +50,6 @@ interface Row {
   country: string | null;
 }
 
-/** Must match the `schema` row in the database's meta table, which the
- *  ritchot-stats migrations own. A mismatch stops recording, never serving. */
-const SCHEMA = '2';
 let schemaOk: boolean | undefined;
 
 export default {

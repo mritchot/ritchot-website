@@ -1,0 +1,50 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "ritchot-stats",
+  "main": "src/index.ts",
+  // Fonts, theme.js, favicon, touch icon, and the site's CSS are copied from the
+  // site by `npm run assets`; the Worker answers every path the assets do not.
+  "assets": { "directory": "./public", "binding": "ASSETS" },
+  "compatibility_date": "2026-07-08",
+  // The only entry is the custom domain, which sits behind Cloudflare Access.
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "stats.ritchot.me", "custom_domain": true }],
+  "vars": {
+    "SITE_HOST": "ritchot.me",
+    // Local view and digest days; the dashboard also offers UTC.
+    "LOCAL_TZ": "Asia/Singapore",
+    "DASHBOARD_URL": "https://stats.ritchot.me",
+    // Any address on a zone with Email Routing enabled.
+    "EMAIL_FROM": "stats@ritchot.me",
+    // Zero Trust → Access → Applications → the stats.ritchot.me application:
+    // team domain (Zero Trust → Settings → Custom Pages) and the application's
+    // Audience (AUD) tag. The Worker verifies the Access JWT itself as well.
+    "ACCESS_TEAM_DOMAIN": "cool-mode-a9c1.cloudflareaccess.com",
+    "ACCESS_AUD": "b78cc1bf8d990b68eb9fdb261e34804e0ef648bee91d5ae0252a4b4f447b0079",
+    // Spike alert: a page needs at least SPIKE_MIN views in the last clock
+    // hour and SPIKE_FACTOR times its trailing 7-day hourly mean.
+    "SPIKE_MIN": "20",
+    "SPIKE_FACTOR": "5"
+  },
+  "d1_databases": [
+    {
+      "binding": "STATS",
+      "database_name": "ritchot-stats",
+      // The id printed by `wrangler d1 create ritchot-stats`; the same id is
+      // in the root wrangler.jsonc.
+      "database_id": "8b4450e2-029b-4532-8ab9-ca5593348376",
+      "migrations_dir": "migrations"
+    }
+  ],
+  // Sends to verified Email Routing destination addresses only, free on all
+  // plans. The recipient is the DIGEST_TO secret (`wrangler secret put`).
+  "send_email": [{ "name": "EMAIL" }],
+  "triggers": {
+    // Thursday 00:00 UTC (08:00 Singapore): weekly digest. The day is named
+    // because Cloudflare numbers days from Sunday = 1, so 4 is Wednesday.
+    // Must match WEEKLY in src/cron.ts.
+    // Five past every hour: spike check over the previous clock hour.
+    "crons": ["0 0 * * THU", "5 * * * *"]
+  }
+}

@@ -1,0 +1,31 @@
+node_modules/
+backups/
+.wrangler/
+# rendered digests from npm run preview:digest
+preview/
+.dev.vars
+.dev.vars.*
+.env
+.env.*
+
+# local governance files — never in the tracked tree
+CLAUDE.md
+AGENTS.md
+MEMORY.md
+MEMORYARCHIVE.md
+TODO.md
+TODOARCHIVE.md
+.claude/
+
+.DS_Store
+
+# keep the example beside the ignored real file
+!.dev.vars.example
+
+# copied from the site by scripts/copy-site-assets.mjs
+/public/css/tokens.css
+/public/css/fonts.css
+/public/theme.js
+/public/favicon.svg
+/public/apple-touch-icon.png
+/public/fonts/

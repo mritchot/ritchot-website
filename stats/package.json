@@ -1,0 +1,26 @@
+{
+  "name": "ritchot-stats",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "assets": "node scripts/copy-site-assets.mjs",
+    "dev": "npm run assets && wrangler dev --port 8789 --test-scheduled",
+    "check": "tsc -p tsconfig.json",
+    "test": "node scripts/run-tests.mjs",
+    "build": "npm run assets && npm run check && npm test",
+    "deploy": "npm run build && wrangler deploy",
+    "migrate:local": "wrangler d1 migrations apply ritchot-stats --local",
+    "migrate:remote": "wrangler d1 migrations apply ritchot-stats --remote",
+    "seed:local": "node scripts/seed-local.mjs",
+    "preview:digest": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/preview-digest.mjs"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20260907.1",
+    "typescript": "^7.0.2",
+    "wrangler": "^4.171.0"
+  }
+}
