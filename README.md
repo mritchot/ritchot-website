@@ -15,9 +15,9 @@
 - [what I talk about when I talk about lifting](https://ritchot.me/writing/what-i-talk-about-when-i-talk-about-lifting/) — a knee injury took the gym away for a while and made me look at how much of my life runs on structure.
 - [fun things with my smart mirror](https://ritchot.me/writing/fun-things-with-my-smart-mirror/) — turning the dead intercom mirror in my rented apartment into the display I wanted.
 - [reflections, and the state of LLMs at the end of 2025](https://ritchot.me/writing/reflections-and-the-state-of-llms-in-2025/) — a year-end look at LLMs becoming ordinary software.
-- [GPT-5 has come a long way in Mathematics](https://ritchot.me/writing/gpt-5-has-come-a-long-way-in-mathematics/) — re-running last year's CEMC test against GPT-5: 98% per-attempt accuracy ends the era of unreliable AI mathematics.
-- [on writing, and an MIT study](https://ritchot.me/writing/on-writing-and-an-mit-study/) — the MIT "Your Brain on ChatGPT" study is being misread: what it actually shows, and where its methodology wobbles.
-- [o1 pro mode still has a long way to go for Mathematics](https://ritchot.me/writing/o1-pro-mode-still-has-a-long-way-to-go-for-mathematics/) — testing o1 pro mode on 60 University of Waterloo Problems of the Week: a 67% pass rate means my mathematics classroom is still safe.
+- [GPT-5 has come a long way in Mathematics](https://ritchot.me/writing/gpt-5-has-come-a-long-way-in-mathematics/) — re-running last year's CEMC test against GPT-5. 98% per-attempt accuracy ends the era of unreliable AI mathematics.
+- [on writing, and an MIT study](https://ritchot.me/writing/on-writing-and-an-mit-study/) — the MIT "Your Brain on ChatGPT" study is being misread.
+- [o1 pro mode still has a long way to go for Mathematics](https://ritchot.me/writing/o1-pro-mode-still-has-a-long-way-to-go-for-mathematics/) — testing o1 pro mode on 60 University of Waterloo Problems of the Week. My mathematics classroom is still safe with a 67% pass rate.
 
 ## Projects
 

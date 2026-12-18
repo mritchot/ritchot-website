@@ -2,7 +2,7 @@
 title: "on writing, and an MIT study"
 date: 2025-06-25
 type: essay
-summary: "The MIT 'Your Brain on ChatGPT' study is being misread: what it actually shows, where its methodology wobbles, and why the real indictment is of timed essay assessment."
+summary: "The MIT 'Your Brain on ChatGPT' study is being misread."
 ---
 **Key Points**
 * Despite widespread interpretations of a recent MIT study as evidence that ChatGPT erodes critical thinking, the study itself is preliminary, highlighting reduced cognitive engagement and memory when users depend on AI tools for short, timed writing tasks, but stops short of declaring AI inherently harmful.

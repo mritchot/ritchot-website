@@ -2,7 +2,7 @@
 title: "o1 pro mode still has a long way to go for Mathematics"
 date: 2024-12-10
 type: analysis
-summary: "Testing OpenAI's o1 pro mode on 60 University of Waterloo Problems of the Week: a 67% pass rate, with image interpretation the clear weak point, means my mathematics classroom is still safe."
+summary: "Testing OpenAI's o1 pro mode on 60 University of Waterloo Problems of the Week. My mathematics classroom is still safe with a 67% pass rate."
 ---
 **Key Points**
 * The newest OpenAI models (o1 and o1 pro) claim greater reasoning skills and multimodal capabilities, yet practical tests show a limited ability to accurately solve visually presented math problems.
