@@ -2,7 +2,8 @@
 import { render } from 'astro:content';
 import Base from '../../layouts/Base.astro';
 import HubCollections from '../../components/HubCollections.astro';
-import { sortedProjects, slugOf, type Project } from '../../lib/projects';
+import { isoDay, sortedProjects, slugOf, type Project } from '../../lib/projects';
+import { formatShortDate } from '../../lib/writing';
 import { externalAttrs } from '../../lib/rehype-external-links';
 
 export async function getStaticPaths() {
@@ -19,7 +20,8 @@ interface Props {
 
 const { entry } = Astro.props;
 const { Content } = await render(entry);
-const { title, period, summary, links } = entry.data;
+const { title, published, summary, links } = entry.data;
+const day = formatShortDate(published);
 
 const canonical = new URL(Astro.url.pathname, Astro.site);
 const projectLd = {
@@ -27,6 +29,7 @@ const projectLd = {
   '@type': 'CreativeWork',
   name: title,
   description: summary,
+  datePublished: isoDay(published),
   author: { '@type': 'Person', name: 'Michael Ritchot', url: Astro.site?.href },
   ...(links.live ? { url: links.live } : {}),
   mainEntityOfPage: canonical.href,
@@ -42,7 +45,7 @@ const projectLd = {
   <article class="piece span">
     <header class="head">
       <p class="meta-line label">
-        <span class="period">{period}</span>
+        <time class="period" datetime={isoDay(published)}>{day}</time>
         {links.live && <a href={links.live} {...externalAttrs(links.live)}>Live ↗</a>}
         {links.repo && <a href={links.repo} {...externalAttrs(links.repo)}>Source ↗</a>}
       </p>
@@ -53,7 +56,7 @@ const projectLd = {
     <div class="rail-area">
       <aside class="rail" aria-label="About this project">
         <p class="meta label">
-          <span class="period">{period}</span>
+          <time class="period" datetime={isoDay(published)}>{day}</time>
           {links.live && <a href={links.live} {...externalAttrs(links.live)}>Live ↗</a>}
           {links.repo && <a href={links.repo} {...externalAttrs(links.repo)}>Source ↗</a>}
         </p>

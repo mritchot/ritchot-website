@@ -4,10 +4,10 @@ import Hero from '../components/Hero.astro';
 import WritingList from '../components/WritingList.astro';
 import ProjectCard from '../components/ProjectCard.astro';
 import { sortedWriting } from '../lib/writing';
-import { sortedProjects } from '../lib/projects';
+import { selectedProject } from '../lib/projects';
 
 const latest = (await sortedWriting()).slice(0, 4);
-const selected = (await sortedProjects())[0];
+const selected = await selectedProject();
 ---
 
 <Base title="Michael Ritchot" description="Michael Ritchot">

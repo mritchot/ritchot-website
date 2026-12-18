@@ -1,6 +1,6 @@
 ---
 title: "JP-Startpage"
-period: "2026"
+published: 2026-08-22
 links:
   live: "https://mritchot.github.io/jp-startpage/"
   repo: "https://github.com/mritchot/jp-startpage"
