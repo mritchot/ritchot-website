@@ -1,7 +1,6 @@
 ---
 import Base from '../../layouts/Base.astro';
-import { isoDay, sortedProjects, urlOf } from '../../lib/projects';
-import { formatShortDate } from '../../lib/writing';
+import { formatMonth, isoMonth, sortedProjects, urlOf } from '../../lib/projects';
 import { externalAttrs } from '../../lib/rehype-external-links';
 
 const projects = await sortedProjects();
@@ -21,10 +20,10 @@ const projects = await sortedProjects();
         {
           projects.map((project) => {
             const { title, summary, published, links } = project.data;
-            const day = formatShortDate(published);
+            const day = formatMonth(published);
             return (
               <li class="row span">
-                <time class="row-rail label" datetime={isoDay(published)}>{day}</time>
+                <time class="row-rail label" datetime={isoMonth(published)}>{day}</time>
                 <div>
                   <a class="row-title" href={urlOf(project)}>{title}</a>
                   <p class="row-inline label links-inline">
