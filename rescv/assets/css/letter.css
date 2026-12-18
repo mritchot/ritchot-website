@@ -1,0 +1,80 @@
+/* Cover letter layout.
+ *
+ * The website has no letter page to port, so this is built from the same
+ * tokens the resume uses: Source Serif 4 for prose, IBM Plex Mono for the
+ * apparatus, the same rule color and the same link indigo, arranged as a
+ * letter. The pair reads as one set of documents when they are sent together.
+ *
+ * Page geometry is shared with the resume so the two sit on the same grid.
+ * Type size is not: the resume runs at 8.5pt because it must hold two pages of
+ * dense material, while a letter is a handful of paragraphs and should be read
+ * at a normal document size. The size below is only a default — the renderer
+ * prints each letter at a range of sizes and keeps the largest that holds one
+ * page, which also sets the measure for that document.
+ */
+
+html {
+  font-size: 11.5pt;
+}
+
+body {
+  line-height: 1.5;
+}
+
+.head {
+  border-block-end: 1px solid var(--line);
+  padding-block-end: 0.5rem;
+  margin-block-end: 1.1rem;
+}
+
+.name {
+  font-size: 1.45rem;
+}
+
+.contact {
+  font-family: var(--font-mono);
+  font-size: var(--text--1);
+  color: var(--ink-soft);
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-block-start: 0.3rem;
+}
+
+.contact .item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4ch;
+}
+
+/* matches the resume rule exactly: the header is one shared component */
+.contact svg {
+  inline-size: 1.65em;
+  block-size: 1.65em;
+}
+
+.date {
+  font-family: var(--font-mono);
+  font-size: var(--text--1);
+  color: var(--ink-soft);
+  margin-block-end: 1.1rem;
+}
+
+.subject {
+  font-weight: 600;
+  margin-block-end: 1.1rem;
+}
+
+/* ragged right, as on the site — justifying without hyphenation opens rivers */
+.body p {
+  text-wrap: pretty;
+}
+
+.body p + p {
+  margin-block-start: 0.85em;
+}
+
+.signoff {
+  margin-block-start: 1.3rem;
+}

@@ -1,0 +1,227 @@
+/** Resume markdown → document object.
+ *
+ * The expected shape is the one the master resume and every tailored
+ * derivative already use:
+ *
+ *   # Name
+ *   **Location** | [label](url) | [label](url) ...
+ *   ## Summary            → one paragraph
+ *   ## Core Competencies  → one pipe-separated line
+ *   ## Featured Project — Title
+ *                         → bullets, optionally followed by a links-only line
+ *   ## Experience         → ### Title / **Org** | Period | Location / bullets
+ *   ## Education          → ### Degree / **School** | Location | Year / notes
+ *   ## Certifications ...  → **Group** / - **Name** — Issuer • Year
+ *
+ * Note the meta lines differ by section: experience runs org, period,
+ * location; education runs school, location, year. That asymmetry is in the
+ * source documents, not an oversight here.
+ *
+ * Links are optional everywhere. A name may be written as [**Name**](url) and
+ * the URL will be carried through to the PDF as a clickable annotation.
+ */
+import { marked } from 'marked';
+import { parseContact } from './contact.mjs';
+
+const SECTIONS = [
+  [/^summary/i, 'summary'],
+  [/^core competencies/i, 'competencies'],
+  [/^featured project/i, 'featured'],
+  [/^experience/i, 'experience'],
+  [/^education/i, 'education'],
+  [/^certification/i, 'certifications'],
+];
+
+const strip = (s) => s.replace(/^\*\*|\*\*$/g, '').trim();
+const inline = (s) => marked.parseInline(s.trim());
+
+/** Splits a pipe-delimited meta line, ignoring pipes inside link targets. */
+const fields = (s) => s.split(/\|(?![^(]*\))/).map((p) => p.trim());
+
+/** Unwraps a fragment written entirely as one markdown link. */
+function unlink(fragment) {
+  const m = fragment.match(/^\[(.+)\]\(([^)]+)\)$/s);
+  return m ? { text: m[1], url: m[2] } : { text: fragment, url: null };
+}
+
+/** @param {string} md @returns {object} */
+export function parseResume(md) {
+  const doc = {
+    name: '',
+    contact: [],
+    contactExtra: [],
+    summary: '',
+    competencies: [],
+    featured: null,
+    experience: [],
+    education: [],
+    certifications: [],
+  };
+
+  let section = null;
+  let entry = null;
+  let group = null;
+  let seenContact = false;
+  const metaSeen = new WeakSet();
+  const singleSeen = new Set();
+
+  for (const t of marked.lexer(md)) {
+    if (t.type === 'hr' || t.type === 'space') continue;
+
+    if (t.type === 'heading' && t.depth === 1) {
+      doc.name = t.text.trim();
+      continue;
+    }
+
+    if (t.type === 'heading' && t.depth === 2) {
+      const matched = SECTIONS.find(([re]) => re.test(t.text.trim()));
+      // an unrecognized section would vanish from the PDF with a zero exit;
+      // silent loss in a submission document is the worst available failure
+      if (!matched) {
+        throw new Error(
+          `unknown section "## ${t.text.trim()}" — its content would be dropped from the PDF ` +
+            `silently. Supported sections: Summary, Core Competencies, Featured Project, ` +
+            `Experience, Education, Certifications.`,
+        );
+      }
+      section = matched[1];
+      entry = null;
+      group = null;
+      if (section === 'featured') {
+        const title = t.text.split(/\s+[—–-]\s+/).slice(1).join(' — ').trim();
+        doc.featured = { title, links: [], bullets: [] };
+      }
+      continue;
+    }
+
+    if (t.type === 'heading' && t.depth === 3) {
+      const { text, url } = unlink(t.text.trim());
+      if (section === 'experience') {
+        entry = { title: text, url, org: '', location: '', period: '', bullets: [] };
+        doc.experience.push(entry);
+      } else if (section === 'education') {
+        entry = { degree: text, url, school: '', location: '', year: '', notes: [] };
+        doc.education.push(entry);
+      }
+      continue;
+    }
+
+    if (t.type === 'paragraph') {
+      // the contact line is the first paragraph, before any section heading
+      if (!section && !seenContact) {
+        const { items, extra } = parseContact(t);
+        doc.contact = items;
+        doc.contactExtra = extra;
+        seenContact = true;
+        continue;
+      }
+      if (section === 'summary' || section === 'competencies') {
+        // one paragraph per section; a second would overwrite the first silently
+        if (singleSeen.has(section)) {
+          const shape =
+            section === 'summary'
+              ? 'Summary takes one paragraph'
+              : 'Core Competencies takes one pipe-separated line';
+          throw new Error(
+            `unexpected extra paragraph under ${section === 'summary' ? 'Summary' : 'Core Competencies'} — ` +
+              `${shape}, and a second would replace the first.\n  ${t.text}`,
+          );
+        }
+        singleSeen.add(section);
+        if (section === 'summary') doc.summary = inline(t.text);
+        else doc.competencies = t.text.split('|').map((c) => inline(c));
+      } else if (section === 'featured' && /\[.+\]\(.+\)/.test(t.text)) {
+        doc.featured.links = t.tokens
+          .filter((x) => x.type === 'link')
+          .map((x) => ({ label: x.text, url: x.href }));
+      } else if (section === 'experience' && entry) {
+        // one meta line per entry; a stray prose paragraph would overwrite it
+        if (metaSeen.has(entry)) {
+          throw new Error(
+            `unexpected extra paragraph in the "${entry.title}" experience entry — one ` +
+              `**Org** | Period | Location line follows the heading; detail goes in bullets.\n  ${t.text}`,
+          );
+        }
+        metaSeen.add(entry);
+        const [org, period, location] = fields(t.text);
+        Object.assign(entry, { org: inline(strip(org ?? '')), period: period ?? '', location: location ?? '' });
+      } else if (section === 'education' && entry) {
+        if (metaSeen.has(entry)) {
+          throw new Error(
+            `unexpected extra paragraph in the "${entry.degree}" education entry — one ` +
+              `**School** | Location | Year line follows the heading; detail goes in notes.\n  ${t.text}`,
+          );
+        }
+        metaSeen.add(entry);
+        const [school, location, year] = fields(t.text);
+        Object.assign(entry, { school: inline(strip(school ?? '')), location: location ?? '', year: year ?? '' });
+      } else if (section === 'certifications') {
+        group = { group: inline(strip(t.text)), items: [] };
+        doc.certifications.push(group);
+      }
+      continue;
+    }
+
+    if (t.type === 'list') {
+      // append, never assign: marked emits a second list token when the bullet
+      // marker changes mid-list, and assignment would drop everything before it
+      const items = t.items.map((i) => i.text.trim());
+      if (section === 'featured') doc.featured.bullets.push(...items.map(inline));
+      else if (section === 'experience' && entry) entry.bullets.push(...items.map(inline));
+      else if (section === 'education' && entry) entry.notes.push(...items.map(inline));
+      else if (section === 'certifications') {
+        // a flat credential list with no bold group heading above it
+        if (!group) {
+          group = { group: null, items: [] };
+          doc.certifications.push(group);
+        }
+        // one-arg call on purpose: `map` also passes index and array
+        group.items.push(...items.map((i) => parseCert(i)));
+      }
+    }
+  }
+
+  return doc;
+}
+
+
+/** `**Name** — Issuer • Year`.
+ *
+ * The name fragment keeps whatever links it carries and may carry several, so
+ * a credential issued in levels renders as one name followed by a link per
+ * level, the way the site does it. Bold markers are dropped first: the source
+ * documents bold credential names, the site does not.
+ *
+ * One credential per line is a hard contract. Silent loss in a submission
+ * document is the worst available failure mode, so a malformed line stops the
+ * render and names itself rather than shipping without its tail.
+ */
+function parseCert(raw) {
+  const segments = raw.split(/\s+—\s+/);
+  if (segments.length !== 2) {
+    throw new Error(
+      `Malformed certification line: expected one " — " separator, found ${segments.length - 1}.\n` +
+        `  ${raw}\n` +
+        '  Format is `**Name** — Issuer • Year`, one credential per line. An em dash\n' +
+        '  inside a credential name trips this too; use a colon instead.',
+    );
+  }
+  const [namePart, rest] = segments;
+
+  const parts = rest.split(/\s+[•·]\s+/);
+  if (parts.length !== 2) {
+    throw new Error(
+      `Malformed certification line: expected one " • " separator after the issuer, found ${parts.length - 1}.\n` +
+        `  ${raw}\n` +
+        '  Format is `**Name** — Issuer • Year`, one credential per line. Grouping\n' +
+        '  several credentials under one issuer is not supported; trim elsewhere.',
+    );
+  }
+  const [issuer, year] = parts;
+
+  return {
+    name: inline(namePart.replace(/\*\*/g, '')),
+    issuer: inline(issuer),
+    year: year.trim(),
+  };
+}

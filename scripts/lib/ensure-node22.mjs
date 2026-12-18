@@ -9,8 +9,7 @@
  *
  * The found binary's directory is prepended to PATH for the re-exec, so child
  * processes (`npx`, `npm`) resolve the same Node rather than the stale one.
- * Kept as an identical copy in both PDF-producing repos (rescv-pdf-generator
- * src/, ritchot-website scripts/lib/); edit both or neither.
+ * Imported by both PDF producers, scripts/resume-pdf.mjs and rescv/.
  */
 import { readdirSync, existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
