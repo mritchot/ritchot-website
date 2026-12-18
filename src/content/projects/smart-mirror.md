@@ -3,7 +3,7 @@ title: "Smart Mirror"
 period: "2026"
 links:
   repo: "https://github.com/mritchot/vercon-smart-mirror"
-weight: 3
+weight: 4
 summary: "A Kotlin launcher that turned the dead intercom mirror in my rented apartment into a clock, weather, and calendar display."
 ---
 The intercom mirror came with the apartment and spent my first year as a tenant unplugged. The building had none of the smart-home features advertised and the interface it did have was slow and ugly. I wanted the glass to show my day instead: the time, the weather, and my work and personal calendars, with the lobby intercom actually functional.
