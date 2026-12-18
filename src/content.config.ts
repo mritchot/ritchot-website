@@ -18,11 +18,12 @@ const projects = defineCollection({
   loader: glob({ base: './src/content/projects', pattern: '**/*.md' }),
   schema: z.object({
     title: z.string(),
-    period: z.string(),
+    published: z.coerce.date(),
     links: z.object({
       live: z.url().optional(),
       repo: z.url().optional(),
     }),
+    // lowest weight is the homepage's selected project
     weight: z.number(),
     summary: z.string(),
     // renders the shared AI-literacy hub collections on the case study

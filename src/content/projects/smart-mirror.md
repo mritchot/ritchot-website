@@ -1,6 +1,6 @@
 ---
 title: "Smart Mirror"
-period: "2026"
+published: 2026-09-13
 links:
   repo: "https://github.com/mritchot/vercon-smart-mirror"
 weight: 4

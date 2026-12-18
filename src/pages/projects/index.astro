@@ -1,6 +1,7 @@
 ---
 import Base from '../../layouts/Base.astro';
-import { sortedProjects, urlOf } from '../../lib/projects';
+import { isoDay, sortedProjects, urlOf } from '../../lib/projects';
+import { formatShortDate } from '../../lib/writing';
 import { externalAttrs } from '../../lib/rehype-external-links';
 
 const projects = await sortedProjects();
@@ -19,21 +20,22 @@ const projects = await sortedProjects();
       <ol class="rows span">
         {
           projects.map((project) => {
-            const { title, summary, period, links } = project.data;
+            const { title, summary, published, links } = project.data;
+            const day = formatShortDate(published);
             return (
               <li class="row span">
-                <p class="row-rail label">{period}</p>
+                <time class="row-rail label" datetime={isoDay(published)}>{day}</time>
                 <div>
                   <a class="row-title" href={urlOf(project)}>{title}</a>
                   <p class="row-inline label links-inline">
-                    <span>{period}</span>
+                    <span>{day}</span>
                     {links.live && <a href={links.live} {...externalAttrs(links.live)}>Live ↗</a>}
                     {links.repo && <a href={links.repo} {...externalAttrs(links.repo)}>Source ↗</a>}
                   </p>
                   <p class="row-summary">{summary}</p>
                 </div>
                 <p class="row-note label links">
-                  <span class="on-l">{period}</span>
+                  <span class="on-l">{day}</span>
                   {links.live && <a href={links.live} {...externalAttrs(links.live)}>Live ↗</a>}
                   {links.repo && <a href={links.repo} {...externalAttrs(links.repo)}>Source ↗</a>}
                 </p>

@@ -1,6 +1,6 @@
 ---
 title: "AI Literacy for the Modern Workforce"
-period: "2026"
+published: 2026-05-21
 links:
   live: "https://ritchot.me/courses/ai-literacy/"
   repo: "https://github.com/mritchot/ai-literacy-platform"
