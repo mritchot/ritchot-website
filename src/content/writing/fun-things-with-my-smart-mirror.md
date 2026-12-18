@@ -81,4 +81,4 @@ The models are extraordinary at the part I am worst at, the volume, and no help 
 
 Update, 13 September 2026: the launcher's code is on [GitHub](https://github.com/mritchot/vercon-smart-mirror).
 
-Update, 18 December 2026: I have moved out of the apartment, so the project is now archived.
+Update, 18 December 2026: The project is now archived as I have left that apartment.
