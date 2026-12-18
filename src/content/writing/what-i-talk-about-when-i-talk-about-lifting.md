@@ -2,7 +2,7 @@
 title: "what I talk about when I talk about lifting"
 date: 2026-11-11
 type: essay
-summary: "A knee injury took the gym away for a while, and made me look at how much of my life runs on structure."
+summary: "A knee injury took the gym away for a while and made me look at how much of my life runs on structure."
 ---
 It's November in Singapore, so most afternoons end in a thunderstorm. Around four o'clock the sky habitually turns a heavy gray, holds still for a while, and then lets go all at once, as if it has been saving up since morning. The gym is about a twenty-five-minute walk from my apartment. If I leave at the wrong time I arrive soaked. I go anyway.
 

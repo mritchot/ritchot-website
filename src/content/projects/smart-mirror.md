@@ -10,6 +10,6 @@ The intercom mirror came with the apartment and spent my first year as a tenant 
 
 Built on Android 11, two shell commands to swap the launcher in and out over wireless debugging.
 
-Claude wrote most of the code under my direction; I set the behavior and tested every build on the glass.
+An AI coding agent wrote most of the code under my direction; I set the behavior and tested every build on the glass.
 
 Read how it came together in [fun things with my smart mirror](/writing/fun-things-with-my-smart-mirror/), or the code at [GitHub](https://github.com/mritchot/vercon-smart-mirror).
