@@ -25,6 +25,9 @@ jobs:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
       - run: npm test
       - run: npm run build
+      # The rescv PDF renderer: renders both sample documents in Chromium.
+      - run: npx playwright install --with-deps --only-shell chromium
+      - run: npm run rescv:test
       # The stats Worker: its own lockfile, then type check and tests, which
       # include the schema check against the collector.
       - run: npm ci --prefix stats

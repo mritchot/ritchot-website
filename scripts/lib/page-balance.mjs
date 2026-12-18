@@ -1,35 +1,8 @@
-/** Page-balance measurement, shared verbatim with rescv-pdf-generator.
- *
- * MIRROR COPY. The canonical file is rescv-pdf-generator/src/page-balance.mjs.
- * This header is the only part that differs between the two files, which is
- * why it sits above the marker below and is excluded from the hash.
+/** Page-balance measurement for both PDF producers: scripts/resume-pdf.mjs
+ * (the site's resume.pdf) and rescv/ (tailored resumes and cover letters).
+ * Everything the two must agree on lives here: page geometry, the resume size
+ * ladder, the fitting policy, the bold-weight probe and the gap measurement.
  */
-
-// === shared region: byte-identical in both repos ===
-//
-// Both repos hash everything from the marker line above and compare it to the
-// SAME recorded constant. That gives one checkable property: if both checks
-// pass against the same constant, the two copies are identical.
-//
-// What it does NOT do is make divergence fail a test. Each repo's constant
-// lives in that repo's own check, so a copy that is internally consistent —
-// old code, old constant — passes on its own. Editing one side and skipping
-// the copy leaves the two repos recording DIFFERENT constants, which is
-// visible on inspection but breaks no build. Closing that properly needs a
-// real shared dependency, not a mirrored file. Treat this as a tripwire that
-// forces the copy to be deliberate.
-
-/** Splits off the bytes both repos must agree on: everything from the marker
- * to the end of file. Exported so each repo's check hashes the same span
- * rather than reimplementing the rule. */
-export function sharedRegion(source) {
-  const marker = '// === shared region: byte-identical in both repos ===';
-  const start = source.indexOf(marker);
-  if (start === -1) {
-    throw new Error(`page-balance.mjs: "${marker}" not found — cannot locate the hashed region.`);
-  }
-  return source.slice(start);
-}
 
 /** Root sizes tried for a resume, largest first.
  *

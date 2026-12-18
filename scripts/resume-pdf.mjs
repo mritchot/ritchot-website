@@ -10,8 +10,7 @@
 // same two-page limit, intentionally different type size.
 import './lib/ensure-node22.mjs';
 import { execSync, spawn } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
-import { createHash } from 'node:crypto';
+import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { chromium } from 'playwright';
@@ -23,7 +22,6 @@ import {
   fittingPick,
   injectMarkers,
   trailingGaps,
-  sharedRegion,
   countMarkerAnnotations,
   probeBoldWidths,
   WEIGHT_PROBE_MIN,
@@ -33,32 +31,6 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 // the preview binds 127.0.0.1 so that another server on this port fails the
 // run loudly; set RESUME_PDF_PORT when 4322 is taken
 const PORT = Number(process.env.RESUME_PDF_PORT ?? 4322);
-
-/** SHA-256 of page-balance.mjs's shared region — everything below its header.
- *
- * This file mirrors rescv-pdf-generator/src/page-balance.mjs, which is
- * canonical and records THIS SAME constant. Only the header differs between
- * the copies, and it sits outside the hashed span, so one number serves both.
- * If both repos pass against the same value, the two copies are identical.
- *
- * A repo cannot see the other drift: editing one side and skipping the copy
- * leaves each side internally consistent and passing, with the two recorded
- * constants no longer equal. That is visible on inspection, not at build time.
- * Change the canonical file first, copy across, update both constants. */
-const PAGE_BALANCE_SHA = 'b09e1ad40ec246558c148cbb06117a438bc5646cbe9b0ebca4e8d259e6ae79fc';
-const CANONICAL = 'rescv-pdf-generator/src/page-balance.mjs';
-
-const balanceSha = createHash('sha256')
-  .update(sharedRegion(readFileSync(join(root, 'scripts/lib/page-balance.mjs'), 'utf8')))
-  .digest('hex');
-if (balanceSha !== PAGE_BALANCE_SHA) {
-  throw new Error(
-    `scripts/lib/page-balance.mjs shared region hashes to ${balanceSha.slice(0, 12)}, expected ` +
-      `${PAGE_BALANCE_SHA.slice(0, 12)}. The shared measurement module changed. Reconcile it ` +
-      `against ${CANONICAL}, then set PAGE_BALANCE_SHA to the new value in BOTH repos in the ` +
-      `same session — they must record the same number.`,
-  );
-}
 
 const MAX_PAGES = 2;
 const STYLE_ID = 'resume-size-override';
@@ -183,7 +155,7 @@ try {
     await page.emulateMedia({ reducedMotion: 'reduce' });
 
     // fit: largest size that holds two pages AND fills the foot of page one.
-    // The policy lives in the shared region; this loop only renders and feeds it.
+    // The policy lives in page-balance.mjs; this loop only renders and feeds it.
     const fit = fittingPick({ maxPages: MAX_PAGES, balance: MAX_TRAILING_GAP });
     let probed = false;
 

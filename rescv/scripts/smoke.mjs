@@ -1,0 +1,282 @@
+#!/usr/bin/env node
+/** Smoke test. Renders both fixtures end to end and checks the results, and
+ *  pins the pure parsing contracts — including every refusal path that exists
+ *  because silent loss in a submission document is the worst failure mode.
+ *  Uses invented content only, so it runs anywhere without private files. */
+import '../../scripts/lib/ensure-node22.mjs';
+import { readFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+import { PDFDocument } from 'pdf-lib';
+import { parseResume } from '../src/parse-resume.mjs';
+import { renderResume } from '../src/template-resume.mjs';
+import { parseLetter, formatDate } from '../src/parse-letter.mjs';
+import { renderLetter } from '../src/template-letter.mjs';
+import { renderFitted, PAGE, LETTER_SIZES, RESUME_SIZES } from '../src/pdf.mjs';
+import { countMarkerAnnotations, fittingPick } from '../../scripts/lib/page-balance.mjs';
+import { contactFromMarkdown } from '../src/contact.mjs';
+import { absolutize, countRelative, siteBase } from '../src/links.mjs';
+import { args } from '../src/cli.mjs';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+let failed = 0;
+
+function check(label, ok, detail = '') {
+  if (!ok) failed += 1;
+  console.log(`${ok ? 'ok  ' : 'FAIL'}  ${label}${detail ? ` — ${detail}` : ''}`);
+}
+
+/** Asserts fn throws and the message matches. */
+function throws(label, fn, re) {
+  try {
+    fn();
+    check(label, false, 'did not throw');
+  } catch (err) {
+    check(label, re.test(err.message), err.message.split('\n')[0]);
+  }
+}
+
+// --- fitting policy ---------------------------------------------------------
+
+const fitA = fittingPick({ maxPages: 2, balance: 0.1 });
+check('policy: an overflowing size is rejected', fitA.consider(8.5, 3, [0, 0, 0]) === false);
+check('policy: a fitting, balanced size stops the walk', fitA.consider(8.4, 2, [0.05, 0.9]) === true);
+check(
+  'policy: the balanced pick is reported',
+  (() => {
+    const r = fitA.result();
+    return r.pick.size === 8.4 && r.pick.gap === 0.05 && r.balanced;
+  })(),
+);
+const fitB = fittingPick({ maxPages: 2, balance: 0.1 });
+fitB.consider(8.5, 2, [0.4, 0]);
+fitB.consider(8.4, 2, [0.2, 0]);
+check(
+  'policy: nothing balances → largest fitting size, flagged unbalanced',
+  (() => {
+    const r = fitB.result();
+    return r.pick.size === 8.5 && !r.balanced;
+  })(),
+);
+const fitC = fittingPick({ maxPages: 1, balance: 0.1 });
+fitC.consider(13, 2, [0, 0]);
+check('policy: nothing fits → null pick', fitC.result().pick === null);
+
+// --- resume parsing ---------------------------------------------------------
+
+const resume = parseResume(await readFile(join(root, 'fixtures/resume-sample.md'), 'utf8'));
+check('resume: name parsed', resume.name === 'Jordan Avery');
+check('resume: five contact items', resume.contact.length === 5, `${resume.contact.length}`);
+check('resume: personal site labeled Website', resume.contact.at(-1).label === 'Website');
+check('resume: featured links parsed', resume.featured.links.length === 2);
+check('resume: certification groups parsed', resume.certifications.length === 2);
+check('resume: experience entries parsed', resume.experience.length === 2);
+
+const contactDoc = (line) => `# N\n\n${line}\n`;
+const certDoc = (lines) => `${contactDoc('**L** | [e](mailto:e@x.y)')}\n## Certifications\n\n${lines}\n`;
+
+throws(
+  'resume: second credential on one line refused',
+  () => parseResume(certDoc('- **A** — Issuer A • 2024 — **B** — Issuer B • 2025')),
+  /one " — " separator/,
+);
+throws(
+  'resume: issuer-grouped credential list refused',
+  () => parseResume(certDoc('- **A** — Issuer • 2024 • 2025')),
+  /one " • " separator/,
+);
+throws(
+  'resume: em dash inside a credential name refused',
+  () => parseResume(certDoc('- **A — level two** — Issuer • 2024')),
+  /one " — " separator/,
+);
+check(
+  'resume: adjacent list tokens append instead of overwriting',
+  parseResume(certDoc('- **A** — X • 2020\n* **B** — Y • 2021')).certifications[0].items.length === 2,
+);
+throws(
+  'resume: unknown section heading refused',
+  () => parseResume(`${contactDoc('**L** | [e](mailto:e@x.y)')}\n## Awards\n\ntext\n`),
+  /unknown section "## Awards"/,
+);
+throws(
+  'resume: stray second paragraph in an entry refused',
+  () =>
+    parseResume(
+      `${contactDoc('**L** | [e](mailto:e@x.y)')}\n## Experience\n\n### Role\n\n**Org** | 2020 | City\n\nStray prose.\n`,
+    ),
+  /unexpected extra paragraph/,
+);
+throws(
+  'resume: second Core Competencies paragraph refused',
+  () =>
+    parseResume(
+      `${contactDoc('**L** | [e](mailto:e@x.y)')}\n## Core Competencies\n\nA | B | C\n\nLanguages: English, French\n`,
+    ),
+  /extra paragraph under Core Competencies/,
+);
+throws(
+  'resume: second Summary paragraph refused',
+  () =>
+    parseResume(`${contactDoc('**L** | [e](mailto:e@x.y)')}\n## Summary\n\nFirst paragraph.\n\nSecond paragraph.\n`),
+  /extra paragraph under Summary/,
+);
+
+const piped = parseResume(
+  `${contactDoc('**L** | [e](mailto:e@x.y)')}\n## Experience\n\n### Role\n\n**[Org](https://maps.example.org/a|b)** | Jan 2020 | City\n`,
+).experience[0];
+check('resume: pipe inside a link target survives the meta split', piped.location === 'City', piped.location);
+
+check(
+  'resume: literal angle bracket in a meta field survives to the HTML',
+  renderResume(
+    parseResume(
+      `${contactDoc('**L** | [e](mailto:e@x.y)')}\n## Experience\n\n### Role\n\n**Org** | 2020 | Co <founder>\n`,
+    ),
+  ).includes('Co &lt;founder&gt;'),
+);
+
+// --- contact line -----------------------------------------------------------
+
+const routed = parseResume(
+  contactDoc(
+    '**L** | [x@example.org](mailto:x@example.org) | [LinkedIn](https://www.linkedin.com/in/x) | ' +
+      '[GitHub](https://github.com/x) | [site](https://www.example.org) | ' +
+      '[My Project](https://project.example.org/) | [Other](https://notlinkedin.com/x)',
+  ),
+);
+check('contact: www personal site still labeled Website', routed.contact.some((c) => c.label === 'Website'));
+check(
+  'contact: project subdomain routed out of the header',
+  routed.contactExtra.some((l) => l.label === 'My Project'),
+);
+check(
+  'contact: lookalike host routed out of the header',
+  routed.contactExtra.some((l) => l.label === 'Other'),
+);
+check(
+  'contact: email renders as the address itself',
+  parseResume(contactDoc('**L** | [email](mailto:x@example.org)')).contact.find((c) => c.icon === 'envelope')
+    ?.label === 'x@example.org',
+);
+check(
+  'contact: contactFromMarkdown lifts the same five items',
+  contactFromMarkdown(await readFile(join(root, 'fixtures/resume-sample.md'), 'utf8')).items.length === 5,
+);
+throws('contact: markdown without a paragraph refused', () => contactFromMarkdown('# Only a heading\n'), /no contact line/);
+
+// --- links ------------------------------------------------------------------
+
+check('links: absolutize without a base is identity', absolutize('<a href="/x">y</a>', null) === '<a href="/x">y</a>');
+check(
+  'links: root-relative href resolves against the base',
+  absolutize('<a href="/docs/x.pdf">y</a>', 'https://example.org') === '<a href="https://example.org/docs/x.pdf">y</a>',
+);
+check('links: countRelative counts root-relative hrefs', countRelative('<a href="/a">1</a><a href="https://x/b">2</a>') === 1);
+check('links: siteBase without a site link is null', siteBase([{ icon: 'envelope', url: 'mailto:x@y.z' }]) === null);
+
+// --- CLI argument handling --------------------------------------------------
+
+check('cli: a flag missing its value parses to true', args(['--type', 'resume', '--in']).in === true);
+check('cli: a flag swallowed by the next flag parses to true', args(['--date', '--contact', 'r.md']).date === true);
+const usageRun = spawnSync(process.execPath, ['src/cli.mjs', '--type', 'resume', '--in', 'fixtures/resume-sample.md', '--out'], {
+  cwd: root,
+  encoding: 'utf8',
+});
+check(
+  'cli: missing flag value dies fast with the usage line',
+  usageRun.status === 1 && /--out is missing its value/.test(usageRun.stderr),
+  usageRun.stderr.trim().split('\n')[0],
+);
+
+// --- letter parsing ---------------------------------------------------------
+
+const letterMd = await readFile(join(root, 'fixtures/letter-sample.md'), 'utf8');
+const letter = parseLetter(letterMd, { date: '27 July 2026' });
+check('letter: header matches the resume header', letter.contact.length === resume.contact.length);
+check('letter: subject parsed', /A Role Title/.test(letter.subject));
+check('letter: body paragraphs parsed', letter.body.length === 4);
+check('letter: signoff kept its line break', letter.signoff.length === 2);
+check('letter: --date wins over the current date', letter.date === '27 July 2026', letter.date);
+check('letter: default date formats like the archive', formatDate(new Date(2026, 5, 10)) === '10 June 2026');
+
+throws(
+  'letter: header-only document refused with the intended error',
+  () => parseLetter('# N\n\n**L** | [e](mailto:e@x.y)\n'),
+  /no body found/,
+);
+throws(
+  'letter: a list block is refused, not dropped',
+  () => parseLetter('# N\n\n**L** | [e](mailto:e@x.y)\n\nDear X,\n\n- a bullet\n\nBye,\nN\n'),
+  /unsupported list block/,
+);
+check(
+  'letter: interior bold does not get mistaken for a subject',
+  parseLetter('# N\n\n**L** | [e](mailto:e@x.y)\n\n**Attn:** I write about the **Senior Role**\n\nBye,\nN\n')
+    .subject === '',
+);
+check(
+  'letter: root-relative body links resolve against the site',
+  renderLetter(
+    parseLetter(
+      '# N\n\n**L** | [x@example.org](mailto:x@example.org) | [site](https://example.org)\n\nSee [c](/docs/c.pdf).\n\nBye,\nN\n',
+    ),
+  ).includes('https://example.org/docs/c.pdf'),
+);
+
+// --- end-to-end renders -----------------------------------------------------
+
+const rHtml = renderResume(resume);
+check('resume: no root-relative links survive', !/href="\//.test(rHtml));
+check('resume: type size is a parameter', /font-size: 9pt/.test(renderResume(resume, { rootSize: 9 })));
+const r = await renderFitted({
+  build: (rootSize) => renderResume(resume, { rootSize }),
+  sizes: RESUME_SIZES,
+  out: join(root, 'out/test-resume.pdf'),
+  maxPages: 2,
+  title: 'test',
+  page: PAGE.resume,
+});
+check('resume: within two pages', r.pages <= 2, `${r.pages}`);
+check('resume: fitted to a size in range', RESUME_SIZES.includes(r.size), `${r.size}pt`);
+check('resume: short fixture takes the full size', r.size === RESUME_SIZES[0], `${r.size}pt`);
+
+const l = await renderFitted({
+  build: (rootSize) => renderLetter(letter, { rootSize }),
+  sizes: LETTER_SIZES,
+  out: join(root, 'out/test-letter.pdf'),
+  maxPages: 1,
+  title: 'test',
+  page: PAGE.letter,
+});
+check('letter: exactly one page', l.pages === 1, `${l.pages}`);
+check('letter: fitted to a size in range', LETTER_SIZES.includes(l.size), `${l.size}pt`);
+
+// the shipped artifacts must carry no measurement markers
+for (const name of ['test-resume.pdf', 'test-letter.pdf']) {
+  const pdf = await PDFDocument.load(await readFile(join(root, 'out', name)), { updateMetadata: false });
+  check(`shipped: ${name} carries zero marker annotations`, countMarkerAnnotations(pdf) === 0);
+}
+
+// the refusal path: over the limit at every size writes nothing
+const never = join(root, 'out/never.pdf');
+let refused = false;
+try {
+  await renderFitted({
+    build: (rootSize) => renderLetter(letter, { rootSize }),
+    sizes: [13],
+    out: never,
+    maxPages: 0,
+    title: 'test',
+    page: PAGE.letter,
+  });
+} catch (err) {
+  refused = /does not fit/.test(err.message);
+}
+check('refusal: an unfittable document throws', refused);
+check('refusal: and writes nothing', !existsSync(never));
+
+console.log(failed ? `\n${failed} check(s) failed` : '\nall checks passed');
+process.exit(failed ? 1 : 0);

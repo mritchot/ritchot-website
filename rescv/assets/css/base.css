@@ -1,0 +1,47 @@
+/* Reset and typography defaults, ported from the ritchot.me global stylesheet.
+ * Print values are unconditional: these documents are only ever rendered to
+ * PDF, so the site's @media print block is folded into the base rules rather
+ * than kept behind a media query.
+ */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+* {
+  margin: 0;
+}
+
+html {
+  font-size: 8.5pt;
+}
+
+body {
+  background: #fff;
+  color: var(--ink);
+  font-family: var(--font-serif);
+  font-size: var(--text-0);
+  line-height: var(--leading-body);
+}
+
+svg {
+  display: block;
+  max-width: 100%;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  line-height: var(--leading-tight);
+  font-weight: 600;
+  text-wrap: balance;
+}
+
+/* links persist as clickable annotations in the PDF */
+a[href] {
+  color: var(--ai);
+  text-decoration: none;
+}

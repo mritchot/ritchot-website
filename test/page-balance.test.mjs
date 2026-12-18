@@ -4,35 +4,12 @@
 // here instead of detonating at the next PDF regeneration.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { createHash } from 'node:crypto';
 import { PDFDocument } from 'pdf-lib';
 import {
-  sharedRegion,
   trailingGaps,
   countMarkerAnnotations,
   fittingPick,
 } from '../scripts/lib/page-balance.mjs';
-
-const balance = readFileSync(new URL('../scripts/lib/page-balance.mjs', import.meta.url), 'utf8');
-const script = readFileSync(new URL('../scripts/resume-pdf.mjs', import.meta.url), 'utf8');
-
-test('shared region hashes to the constant resume-pdf.mjs records', () => {
-  const recorded = script.match(/PAGE_BALANCE_SHA = '([0-9a-f]{64})'/)?.[1];
-  assert.ok(recorded, 'PAGE_BALANCE_SHA not found in resume-pdf.mjs');
-  const actual = createHash('sha256').update(sharedRegion(balance)).digest('hex');
-  assert.equal(
-    actual,
-    recorded,
-    'page-balance.mjs shared region drifted from its recorded hash — reconcile against the ' +
-      'canonical copy in rescv-pdf-generator/src/page-balance.mjs and update the constant in ' +
-      'BOTH repos in the same session',
-  );
-});
-
-test('sharedRegion refuses a file without the marker', () => {
-  assert.throws(() => sharedRegion('// no marker here'), /cannot locate the hashed region/);
-});
 
 test('a page with no markers reads as full, not as a hole', async () => {
   const pdf = await PDFDocument.create();
