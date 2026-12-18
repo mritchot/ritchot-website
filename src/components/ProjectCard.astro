@@ -1,6 +1,5 @@
 ---
-import { isoDay, urlOf, type Project } from '../lib/projects';
-import { formatShortDate } from '../lib/writing';
+import { formatMonth, isoMonth, urlOf, type Project } from '../lib/projects';
 
 interface Props {
   project: Project;
@@ -13,7 +12,7 @@ const { title, summary, published } = project.data;
 ---
 
 <article class:list={['card', { compact }]}>
-  <p class="meta"><time datetime={isoDay(published)}>{formatShortDate(published)}</time></p>
+  <p class="meta"><time datetime={isoMonth(published)}>{formatMonth(published)}</time></p>
   <h3 class="title">
     <a href={urlOf(project)}>{title}</a>
   </h3>
