@@ -37,7 +37,9 @@ export function findPost(feedXml, slug) {
 
 const PREVIEW_WORDS = 200;
 const TAG = /<(\/?)([a-z][a-z0-9]*)(?:"[^"]*"|'[^']*'|[^'">])*>/gi;
-const VOID = new Set(['br', 'hr', 'img', 'input', 'source', 'wbr']);
+const VOID = new Set([
+  'area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr',
+]);
 const FOOTNOTE_REF = /<sup><a\b[^>]*\bdata-footnote-ref\b[^>]*>.*?<\/a><\/sup>/g;
 
 /** The post's opening: whole top-level blocks until there are 200 words, or until
@@ -69,6 +71,8 @@ export function draftPayload({ title, url, description, html }) {
   if ([title, description, html].some((s) => /\{[{%#]/.test(s))) {
     throw new Error('The post contains template syntax ({{, {% or {#) that Buttondown would run.');
   }
+  const opening = preview(html);
+  if (!opening.trim()) throw new Error(`The feed entry gives an empty preview: ${url}`);
   return {
     subject: title,
     description,
@@ -77,7 +81,7 @@ export function draftPayload({ title, url, description, html }) {
     status: 'draft',
     body:
       '<!-- buttondown-editor-mode: fancy -->' +
-      preview(html) +
+      opening +
       `<p><strong><a href="${url}">Continue reading on ritchot.me</a></strong></p>`,
   };
 }
