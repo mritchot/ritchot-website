@@ -22,6 +22,7 @@
  */
 import { marked } from 'marked';
 import { parseContact } from './contact.mjs';
+import { inline } from './inline.mjs';
 
 const SECTIONS = [
   [/^summary/i, 'summary'],
@@ -33,7 +34,6 @@ const SECTIONS = [
 ];
 
 const strip = (s) => s.replace(/^\*\*|\*\*$/g, '').trim();
-const inline = (s) => marked.parseInline(s.trim());
 
 /** Splits a pipe-delimited meta line, ignoring pipes inside link targets. */
 const fields = (s) => s.split(/\|(?![^(]*\))/).map((p) => p.trim());

@@ -16,8 +16,7 @@
  */
 import { marked } from 'marked';
 import { parseContact } from './contact.mjs';
-
-const inline = (s) => marked.parseInline(s.trim());
+import { inline } from './inline.mjs';
 
 /** Matches how the existing letters are dated: "10 June 2026". */
 export function formatDate(d = new Date()) {
