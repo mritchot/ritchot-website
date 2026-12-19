@@ -4,7 +4,7 @@ published: 2026-05-21
 links:
   live: "https://ritchot.me/courses/ai-literacy/"
   repo: "https://github.com/mritchot/ai-literacy-platform"
-weight: 1
+weight: 2
 hub: ai-literacy
 summary: "A four-module, research-grounded AI literacy program for mid-career professionals. The course is closed and archived as of October 2026."
 ---
