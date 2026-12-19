@@ -22,6 +22,7 @@ import {
   isStaleChrome,
   normalizePath,
   parseHit,
+  readCapped,
   referrerHost,
   utcDay,
   visitorHash,
@@ -74,6 +75,8 @@ export default {
 } satisfies ExportedHandler<Env>;
 
 const HIT_HEADERS = { 'cache-control': 'no-store', 'x-robots-tag': 'noindex' };
+/** The largest beacon body /hit reads, in bytes. */
+const HIT_MAX_BODY = 4096;
 
 /** Records one page view from the page's beacon. Always answers 204, so a
  *  rejected report looks the same as a counted one. */
@@ -91,11 +94,15 @@ async function hit(request: Request, url: URL, env: Env, ctx: ExecutionContext):
     const origin = request.headers.get('origin');
     if (site ? site !== 'same-origin' : /Chrome\/|Firefox\//.test(ua ?? '')) return done;
     if (origin && origin !== url.origin) return done;
-    if (Number(request.headers.get('content-length') ?? 0) > 4096) return done;
+    if (Number(request.headers.get('content-length') ?? 0) > HIT_MAX_BODY) return done;
     const cf = request.cf as { country?: unknown; asOrganization?: unknown } | undefined;
     const now = new Date();
     if (isBot(ua, request.headers.get('sec-ch-ua')) || isHosting(cf?.asOrganization) || isStaleChrome(ua ?? '', now)) return done;
-    const report = parseHit(await request.text());
+    // A chunked body declares no length, so the read is counted too. A body
+    // over the cap, or a stream that fails, is a rejected report.
+    const body = await readCapped(request, HIT_MAX_BODY);
+    if (!body) return done;
+    const report = parseHit(new TextDecoder().decode(body));
     if (!report) return done;
     // Count only real pages: a course path must name a route of the app, whose
     // hash never reaches a server, and a site path must serve HTML from the assets.

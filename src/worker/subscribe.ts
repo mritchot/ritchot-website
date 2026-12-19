@@ -7,6 +7,7 @@
  *  already on the list. The address is never logged, stored, or echoed.
  *  Workers types appear only in type positions, so the file also runs under
  *  node:test with --experimental-strip-types. */
+import { readCapped } from './lib.ts';
 
 export type Result = 'ok' | 'invalid' | 'limited' | 'fallback';
 
@@ -102,7 +103,7 @@ export async function handleSubscribe(
   if (!perReader) return reply('limited');
   let body: Uint8Array | null;
   try {
-    body = await readCapped(request);
+    body = await readCapped(request, MAX_BODY);
   } catch {
     // The upload failed partway, as when the client drops the connection.
     return reply('fallback', 400);
@@ -186,38 +187,6 @@ export function isSameOrigin(request: Request): boolean {
   if (!origin || origin !== new URL(request.url).origin) return false;
   const site = request.headers.get('sec-fetch-site');
   return site === null || site === 'same-origin';
-}
-
-/** The body, or null when it is over MAX_BODY bytes. A chunked body declares
- *  no length, so the stream is counted as well. Throws when the stream
- *  fails; the reader is released either way. */
-async function readCapped(request: Request): Promise<Uint8Array | null> {
-  if (Number(request.headers.get('content-length') ?? 0) > MAX_BODY) return null;
-  if (!request.body) return new Uint8Array(0);
-  const reader = request.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      size += value.byteLength;
-      if (size > MAX_BODY) {
-        await reader.cancel().catch(() => {});
-        return null;
-      }
-      chunks.push(value);
-    }
-  } finally {
-    reader.releaseLock();
-  }
-  const bytes = new Uint8Array(size);
-  let at = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, at);
-    at += chunk.byteLength;
-  }
-  return bytes;
 }
 
 /** The trimmed `email` text field of a multipart or urlencoded body, or null

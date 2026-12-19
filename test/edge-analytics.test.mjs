@@ -317,3 +317,45 @@ test('/hit: a course view is stored as sent, hash included, without an assets fe
   assert.deepEqual(c.fetched, []);
   assert.deepEqual(c.stored(), ['/courses/ai-literacy/#/module/2']);
 });
+
+test('/hit: a body without a declared length is read no further than 4,096 bytes', async () => {
+  const c = collector();
+  let pulled = 0;
+  let cancelled = false;
+  const endless = new ReadableStream({
+    pull(ctl) {
+      pulled += 1000;
+      ctl.enqueue(new TextEncoder().encode('x'.repeat(1000)));
+    },
+    cancel() {
+      cancelled = true;
+    },
+  });
+  const req = beacon('/about/', {}, endless);
+  assert.equal(req.headers.get('content-length'), null);
+  const res = await c.send(req);
+  assert.equal(res.status, 204);
+  assert.equal(res.headers.get('cache-control'), 'no-store');
+  assert.ok(cancelled);
+  assert.ok(pulled <= 6000, `${pulled} bytes pulled`);
+  assert.equal(req.body.locked, false);
+  // a stream that fails partway is rejected the same way
+  const failing = new ReadableStream({
+    pull(ctl) {
+      ctl.error(new Error('connection reset'));
+    },
+  });
+  assert.equal((await c.send(beacon('/about/', {}, failing))).status, 204);
+  assert.deepEqual(c.fetched, []);
+  assert.deepEqual(c.stored(), []);
+  // a report that fits, sent as a stream, counts
+  const bytes = new TextEncoder().encode('p=%2Fabout%2F&r=');
+  const fits = new ReadableStream({
+    start(ctl) {
+      ctl.enqueue(bytes);
+      ctl.close();
+    },
+  });
+  await c.send(beacon('/about/', {}, fits));
+  assert.deepEqual(c.stored(), ['/about/']);
+});
