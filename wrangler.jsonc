@@ -7,7 +7,8 @@
   //   POST /hit: the page-view beacon. It records the view to D1.
   //   POST /api/subscribe: the newsletter signup. It adds the address through
   //     Buttondown's API with the BUTTONDOWN_API_KEY secret, after the
-  //     SUBSCRIBE_GATE Durable Object allows the call, and never touches D1.
+  //     SUBSCRIBE_LIMIT and SUBSCRIBE_ALL_LIMIT rate limits allow the call,
+  //     and never touches D1.
   //   /courses/ai-literacy/: handed to the course's own Worker (COURSE).
   //   Everything else: served unchanged from dist/ through the assets binding.
   // Feed and document GETs, the course's PDFs included, are recorded to D1 in
