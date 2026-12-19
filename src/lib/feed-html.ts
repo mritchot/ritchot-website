@@ -23,15 +23,28 @@ export function feedHtml(html: string, site: URL | string, pageUrl: string): str
 /** rehype-charts figures are styled entirely by site CSS, which feed readers
  * never load; each goes back to the PNG it replaced, keeping any caption.
  * The attribute values are already HTML-escaped by the page serializer, so
- * they are reused verbatim. A chart figure holds no nested <figure>. */
+ * they are reused verbatim. The serializer leaves `>` raw inside a value, so
+ * the opening tag is matched over whole quoted values. A chart figure holds
+ * no nested <figure>. */
 function chartsToImages(html: string): string {
   return html.replace(
-    /<figure class="chart"[^>]*?\sdata-fallback-src="([^"]*)"[^>]*?\sdata-fallback-alt="([^"]*)"[^>]*>([\s\S]*?)<\/figure>/g,
-    (_, src: string, alt: string, inner: string) => {
+    /(<figure class="chart"(?:[^>"]|"[^"]*")*>)([\s\S]*?)<\/figure>/g,
+    (figure: string, open: string, inner: string) => {
+      const src = attr(open, 'data-fallback-src');
+      const alt = attr(open, 'data-fallback-alt');
+      if (src === undefined || alt === undefined) return figure;
       const caption = /<figcaption>[\s\S]*?<\/figcaption>/.exec(inner)?.[0] ?? '';
       return `<figure><img src="${src}" alt="${alt}">${caption}</figure>`;
     },
   );
+}
+
+/** A double-quoted attribute's value in an opening tag, as the page
+ * serializer writes it. Attributes are read in order, so text inside one
+ * value is never taken for another's name. */
+function attr(tag: string, name: string): string | undefined {
+  for (const m of tag.matchAll(/\s([\w-]+)="([^"]*)"/g)) if (m[1] === name) return m[2];
+  return undefined;
 }
 
 /** XML-escapes text for element and attribute context. One unescaped `&`

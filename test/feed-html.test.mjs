@@ -31,6 +31,18 @@ test('a chart figure goes back to its PNG, absolutized, keeping the caption', ()
   );
 });
 
+test('a chart figure whose alt text holds ">" still goes back to its PNG', () => {
+  const html =
+    '<figure class="chart" role="img" aria-label="Gains > 50% &#x26; up" ' +
+    'data-fallback-src="/images/writing/x.png" data-fallback-alt="Gains > 50% &#x26; up">' +
+    '<svg><rect></rect></svg><figcaption>Cap</figcaption></figure>';
+  assert.equal(
+    feedHtml(html, SITE, PAGE),
+    '<figure><img src="https://ritchot.me/images/writing/x.png" alt="Gains > 50% &#x26; up">' +
+      '<figcaption>Cap</figcaption></figure>',
+  );
+});
+
 test('strips a sidenote copy whose content spans lines and elements', () => {
   const html = '<p>x<small class="sidenote"><sup>1</sup> a\n<a href="/y">b</a> c</small>y</p>';
   assert.equal(feedHtml(html, SITE, PAGE), '<p>xy</p>');
