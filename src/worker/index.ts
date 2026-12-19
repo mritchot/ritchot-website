@@ -29,7 +29,7 @@ import {
   type Kind,
 } from './lib.ts';
 import { SCHEMA } from './schema.ts';
-import { handleSubscribe } from './subscribe.ts';
+import { handleSubscribe, limitKey } from './subscribe.ts';
 
 interface Env {
   ASSETS: Fetcher;
@@ -39,6 +39,8 @@ interface Env {
   SITE_HOST?: string;
   BUTTONDOWN_API_KEY?: string;
   SUBSCRIBE_LIMIT?: RateLimit;
+  /** Per reader, keyed by limitKey(), and counted per Cloudflare location. */
+  HIT_LIMIT?: RateLimit;
 }
 
 interface Row {
@@ -98,6 +100,11 @@ async function hit(request: Request, url: URL, env: Env, ctx: ExecutionContext):
     const cf = request.cf as { country?: unknown; asOrganization?: unknown } | undefined;
     const now = new Date();
     if (isBot(ua, request.headers.get('sec-ch-ua')) || isHosting(cf?.asOrganization) || isStaleChrome(ua ?? '', now)) return done;
+    // Per-reader limit, keyed as /api/subscribe keys its own. Without the
+    // binding every report goes on; a refusal or a limiter error is a
+    // rejected report, so the body is never read and the assets never asked.
+    const ip = request.headers.get('cf-connecting-ip') ?? '';
+    if (env.HIT_LIMIT && !(await env.HIT_LIMIT.limit({ key: limitKey(ip) })).success) return done;
     // A chunked body declares no length, so the read is counted too. A body
     // over the cap, or a stream that fails, is a rejected report.
     const body = await readCapped(request, HIT_MAX_BODY);
@@ -128,7 +135,6 @@ async function hit(request: Request, url: URL, env: Env, ctx: ExecutionContext):
       browser: browserOf(ua, request.headers.get('sec-ch-ua')),
       country: typeof cf?.country === 'string' ? cf.country : null,
     };
-    const ip = request.headers.get('cf-connecting-ip') ?? '';
     ctx.waitUntil(write(env.STATS, env.VISITOR_SALT, row, ip, ua ?? ''));
   } catch {
     // Counting never affects the page.

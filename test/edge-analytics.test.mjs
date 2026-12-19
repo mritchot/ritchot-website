@@ -260,8 +260,9 @@ test('normalizePath caps at 512 characters; utcDay is the UTC calendar day', () 
 const SITE = 'https://ritchot.me';
 
 /** The collector's bindings as stand-ins: the assets serve HTML at the given
- *  paths and 404 elsewhere, and STATS keeps the arguments of every insert. */
-function collector(pages = ['/about/']) {
+ *  paths and 404 elsewhere, and STATS keeps the arguments of every insert.
+ *  `extra` adds bindings. */
+function collector(pages = ['/about/'], extra = {}) {
   const fetched = [];
   const inserts = [];
   const jobs = [];
@@ -276,6 +277,7 @@ function collector(pages = ['/about/']) {
     },
     STATS: { prepare: () => ({ first: async () => SCHEMA, bind: (...args) => ({ run: async () => inserts.push(args) }) }) },
     VISITOR_SALT: 'salt',
+    ...extra,
   };
   const ctx = { waitUntil: (job) => jobs.push(job), passThroughOnException() {} };
   const send = async (req) => {
@@ -358,4 +360,43 @@ test('/hit: a body without a declared length is read no further than 4,096 bytes
   });
   await c.send(beacon('/about/', {}, fits));
   assert.deepEqual(c.stored(), ['/about/']);
+});
+
+/** A rate-limit binding that answers every call alike and keeps the keys. */
+function limiter(success) {
+  const keys = [];
+  return {
+    keys,
+    async limit({ key }) {
+      keys.push(key);
+      if (success instanceof Error) throw success;
+      return { success };
+    },
+  };
+}
+
+test('/hit: the per-reader limit runs after the header checks, keyed by limitKey, before the body read', async () => {
+  const refused = limiter(false);
+  const c = collector(['/about/'], { HIT_LIMIT: refused });
+  const req = beacon('/about/', { 'cf-connecting-ip': '2001:db8:1:2::9' });
+  const res = await c.send(req);
+  assert.equal(res.status, 204);
+  assert.equal(res.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(refused.keys, ['2001:db8:1:2::/64']);
+  assert.equal(req.bodyUsed, false);
+  // a declared bot is turned away before the limiter is asked
+  await c.send(beacon('/about/', { 'user-agent': 'curl/8.7.1' }));
+  assert.equal(refused.keys.length, 1);
+  // a limiter error is a rejected report too
+  const broken = collector(['/about/'], { HIT_LIMIT: limiter(new Error('binding failed')) });
+  await broken.send(beacon('/about/'));
+  for (const run of [c, broken]) {
+    assert.deepEqual(run.fetched, []);
+    assert.deepEqual(run.stored(), []);
+  }
+  const allowed = limiter(true);
+  const ok = collector(['/about/'], { HIT_LIMIT: allowed });
+  await ok.send(beacon('/about/', { 'cf-connecting-ip': '203.0.113.9' }));
+  assert.deepEqual(allowed.keys, ['203.0.113.9']);
+  assert.deepEqual(ok.stored(), ['/about/']);
 });
