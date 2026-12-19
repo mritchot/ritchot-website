@@ -58,7 +58,7 @@ export interface ChartOpts {
   /** Color of the visitors bar when not stacked. */
   tone?: 'ink' | 'ai';
   /** The last bucket is still running (today, this hour, this month): it is
-   *  drawn as an outline. */
+   *  drawn with a light fill and an outline. */
   partial?: boolean;
 }
 
