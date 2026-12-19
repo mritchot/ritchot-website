@@ -166,6 +166,22 @@ test('site-wide limiter: allowed passes through, a missing binding allows, an er
   assert.equal(bd.calls.length, 0);
 });
 
+test('site-wide limiter: never asked for an empty or invalid address, asked once for a valid one', async () => {
+  const bd = buttondown();
+  const all = limiter(true);
+  const env = { ...ENV, SUBSCRIBE_LIMIT: limiter(true), SUBSCRIBE_ALL_LIMIT: all };
+  for (const email of ['', '   ', 'ab.co', 'a@b@c.co']) {
+    assert.deepEqual(await answer(await handleSubscribe(post({ email }), env, bd.deps)), { status: 400, result: 'invalid' }, email);
+  }
+  // No email field at all.
+  assert.deepEqual(await answer(await handleSubscribe(post({ body: form({ embed: '1' }) }), env, bd.deps)), { status: 400, result: 'invalid' });
+  assert.deepEqual(all.keys, []);
+  assert.equal(bd.calls.length, 0);
+  assert.deepEqual(await answer(await handleSubscribe(post(), env, bd.deps)), { status: 200, result: 'ok' });
+  assert.equal(all.keys.length, 1);
+  assert.equal(bd.calls.length, 1);
+});
+
 test('limiter key: IPv6 shares one key per /64, IPv4 keys on the full address, Buttondown gets the full address', async () => {
   const lim = limiter(true);
   const sent = [];

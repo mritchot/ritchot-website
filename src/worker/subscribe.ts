@@ -99,17 +99,13 @@ export async function handleSubscribe(
   const v4 = request.headers.get('cf-connecting-ip');
   const pseudo = v4 !== null && /^(24\d|25[0-5])\./.test(v4);
   const ip = (pseudo && request.headers.get('cf-connecting-ipv6')) || v4;
-  // The per-reader limit, then a coarse one for the whole site, so posts
-  // spread over many addresses still reach Buttondown at a bounded rate.
-  // Without a binding every request is allowed; Buttondown's firewall and
-  // its own daily cap still apply. A limiter error sends the reader to
-  // Buttondown's page.
+  // The per-reader limit comes first. The site-wide limit waits for a valid
+  // address, below. Without a binding every request is allowed; Buttondown's
+  // firewall and its own daily cap still apply. A limiter error sends the
+  // reader to Buttondown's page.
   const perReader = await allows(env.SUBSCRIBE_LIMIT, limitKey(ip));
   if (perReader === null) return reply('fallback');
   if (!perReader) return reply('limited');
-  const siteWide = await allows(env.SUBSCRIBE_ALL_LIMIT, ALL_KEY);
-  if (siteWide === null) return reply('fallback');
-  if (!siteWide) return reply('limited');
   let body: Uint8Array | null;
   try {
     body = await readCapped(request, MAX_BODY);
@@ -120,6 +116,12 @@ export async function handleSubscribe(
   if (!body) return reply('fallback', 413);
   const email = await emailField(body, request.headers.get('content-type'));
   if (email === null || !isValidEmail(email)) return reply('invalid');
+  // A coarse limit for the whole site, so posts spread over many addresses
+  // still reach Buttondown at a bounded rate. Only a post that would call
+  // Buttondown asks it, so posts without a valid address do not use it up.
+  const siteWide = await allows(env.SUBSCRIBE_ALL_LIMIT, ALL_KEY);
+  if (siteWide === null) return reply('fallback');
+  if (!siteWide) return reply('limited');
   // Every answer after the call waits for the floor, so the time to answer
   // does not show whether Buttondown created a subscriber.
   const floor = new Promise<void>((resolve) => setTimeout(resolve, deps.floorMs ?? 0));

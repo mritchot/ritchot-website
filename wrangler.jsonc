@@ -57,7 +57,8 @@
   //     keyed on the full IPv4 address or the /64 prefix of an IPv6 address.
   //     A refusal answers "limited".
   //   SUBSCRIBE_ALL_LIMIT: thirty posts a minute to /api/subscribe for the
-  //     whole site, one fixed key, checked after the per-reader limit. A
+  //     whole site, one fixed key. It is checked after the per-reader limit,
+  //     once the address is valid, just before the Buttondown call. A
   //     refusal answers "limited".
   //   HIT_LIMIT: sixty reports a minute per reader to /hit, keyed the same
   //     way as SUBSCRIBE_LIMIT. A refusal answers 204, as every rejected
