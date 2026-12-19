@@ -13,6 +13,9 @@
   // Feed and document GETs, the course's PDFs included, are recorded to D1 in
   // the background. Schema and dashboard live in `stats/`.
   "main": "src/worker/index.ts",
+  // CPU time one request may use, in milliseconds. Serving, /hit and
+  // /api/subscribe each need a few; a request past the limit fails.
+  "limits": { "cpu_ms": 50 },
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",

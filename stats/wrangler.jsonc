@@ -2,6 +2,11 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "ritchot-stats",
   "main": "src/index.ts",
+  // CPU time one request or cron run may use, in milliseconds. Measured
+  // locally on seeded data in December 2026, the slowest dashboard load and
+  // render took 57 ms and the weekly digest 39 ms; a load at the trail cap
+  // (TRAIL_LIMIT in src/queries.ts) took under 300 ms.
+  "limits": { "cpu_ms": 5000 },
   // Fonts, theme.js, favicon, touch icon, and the site's CSS are copied from the
   // site by `npm run assets`; the Worker answers every path the assets do not.
   "assets": { "directory": "./public", "binding": "ASSETS" },
