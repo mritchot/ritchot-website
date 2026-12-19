@@ -59,10 +59,14 @@ export function classify(pathname: string, contentType: string | null): Kind | n
 const BOT =
   /bot|crawl|spider|slurp|scrap|fetch|headless|phantom|python|curl\/|wget|httpclient|java\/|go-http|okhttp|libwww|monitor|uptime|pingdom|lighthouse|pagespeed|preview|externalhit|whatsapp|telegram|discord|slack|embedly|pinterest|ahrefs|semrush|mj12|dotbot|petalbot|bytespider|gptbot|claude|anthropic|openai|perplexity|ccbot|applebot|amazonbot|dataforseo|feed|rss|yandex|baidu|ia_archiver|archive\.org/i;
 
+/** Browsers send user agents far shorter than this; a longer one counts as a
+ *  bot before any pattern runs on it. */
+const MAX_UA = 512;
+
 /** A declared bot by its user agent. A headless Chromium that spoofs its user
  *  agent still names itself in Sec-CH-UA, so that header is checked as well. */
 export function isBot(ua: string | null, secChUa: string | null): boolean {
-  if (!ua || ua.length < 20) return true;
+  if (!ua || ua.length < 20 || ua.length > MAX_UA) return true;
   return BOT.test(ua) || /headless/i.test(secChUa ?? '');
 }
 
@@ -105,9 +109,11 @@ const STALE_LAG = 10;
  *  more than STALE_LAG releases old. Chrome updates itself, so readers that
  *  far behind are rare; scrapers that pin an old user-agent string are not.
  *  The pattern ends at "Safari/537.36", which leaves out Edge and Opera, and
- *  the Chromium browsers that trail Chrome's releases are skipped by name. */
+ *  the Chromium browsers that trail Chrome's releases are skipped by name.
+ *  Its version parts have fixed bounds, so a long run of digits costs linear
+ *  time. */
 export function isStaleChrome(ua: string, now: Date): boolean {
-  const m = /Chrome\/(\d+)[\d.]* (?:Mobile )?Safari\/537\.36$/.exec(ua);
+  const m = /Chrome\/(\d{1,4})(?:\.\d{1,6}){0,4} (?:Mobile )?Safari\/537\.36$/.exec(ua);
   if (!m || /SamsungBrowser|UCBrowser|QQBrowser|MiuiBrowser|HuaweiBrowser|YaBrowser|; wv\)/.test(ua)) return false;
   return Number(m[1]) < chromeMajorOn(now) - STALE_LAG;
 }

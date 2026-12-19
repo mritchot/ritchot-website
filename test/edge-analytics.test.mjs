@@ -85,6 +85,14 @@ test('isBot: declared crawlers and libraries yes, real browsers no', () => {
   for (const ua of [CHROME, SAFARI, FIREFOX]) assert.equal(isBot(ua, null), false);
 });
 
+test('isBot: a user agent over 512 characters is a bot', () => {
+  const padded = (n) => `${CHROME} ${'x'.repeat(n - CHROME.length - 1)}`;
+  assert.equal(isBot(padded(512), null), false);
+  assert.equal(isBot(padded(513), null), true);
+  assert.equal(isBot(padded(600), null), true);
+  assert.equal(isBot(`Mozilla/5.0 Chrome/${'1'.repeat(100_000)}`, null), true);
+});
+
 test('isBot: a spoofed user agent is caught by a headless brand in Sec-CH-UA', () => {
   assert.equal(isBot(CHROME, '"HeadlessChrome";v="140", "Chromium";v="140", "Not=A?Brand";v="24"'), true);
   assert.equal(isBot(CHROME, '"Chromium";v="140", "Not=A?Brand";v="24", "Google Chrome";v="140"'), false);
@@ -191,6 +199,35 @@ test('isStaleChrome: an old pinned Chrome yes; current Chrome and lagging Chromi
   assert.equal(isStaleChrome(`Mozilla/5.0 (Linux; Android 14; Pixel 8; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/130.0.0.0 Mobile Safari/537.36`, at), false);
   assert.equal(isStaleChrome(FIREFOX, at), false);
   assert.equal(isStaleChrome(SAFARI, at), false);
+});
+
+test('isStaleChrome: real user agents answer as the unbounded pattern did, and a long version costs linear time', () => {
+  const before = (ua, now) => {
+    const m = /Chrome\/(\d+)[\d.]* (?:Mobile )?Safari\/537\.36$/.exec(ua);
+    if (!m || /SamsungBrowser|UCBrowser|QQBrowser|MiuiBrowser|HuaweiBrowser|YaBrowser|; wv\)/.test(ua)) return false;
+    return Number(m[1]) < chromeMajorOn(now) - 10;
+  };
+  const at = new Date('2026-10-09T00:00:00Z');
+  const WEBKIT = 'AppleWebKit/537.36 (KHTML, like Gecko)';
+  const real = [
+    (v) => `Mozilla/5.0 (Windows NT 10.0; Win64; x64) ${WEBKIT} Chrome/${v}.0.0.0 Safari/537.36`,
+    (v) => `Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) ${WEBKIT} Chrome/${v}.0.0.0 Safari/537.36`,
+    (v) => `Mozilla/5.0 (Linux; Android 10; K) ${WEBKIT} Chrome/${v}.0.6778.135 Mobile Safari/537.36`,
+    (v) => `Mozilla/5.0 (Linux; Android 14; SM-X710) ${WEBKIT} Chrome/${v}.0.6422.165 Safari/537.36`,
+    (v) => `Mozilla/5.0 (Linux; Android 14; Pixel 8; wv) ${WEBKIT} Version/4.0 Chrome/${v}.0.6778.135 Mobile Safari/537.36`,
+    (v) => `Mozilla/5.0 (Windows NT 10.0; Win64; x64) ${WEBKIT} Chrome/${v}.0.0.0 Safari/537.36 Edg/${v}.0.0.0`,
+    (v) => `Mozilla/5.0 (Windows NT 10.0; Win64; x64) ${WEBKIT} Chrome/${v}.0.0.0 Safari/537.36 OPR/118.0.0.0`,
+    (v) => `Mozilla/5.0 (Linux; Android 14; SM-S921B) ${WEBKIT} SamsungBrowser/27.0 Chrome/${v}.0.0.0 Mobile Safari/537.36`,
+    (v) => `Mozilla/5.0 (Windows NT 10.0; Win64; x64) ${WEBKIT} Chrome/${v}.0.0.0 YaBrowser/24.12.0.0 Safari/537.36`,
+    (v) => `Mozilla/5.0 (Linux; U; Android 13; en-US; V2111) ${WEBKIT} Version/4.0 Chrome/${v}.0.6312.80 UCBrowser/13.6.0.1315 Mobile Safari/537.36`,
+    (v) => `Mozilla/5.0 (X11; Linux x86_64) ${WEBKIT} HeadlessChrome/${v}.0.0.0 Safari/537.36`,
+  ];
+  for (const ua of real.flatMap((f) => [100, 133, 142, 143, 152].map(f))) {
+    assert.equal(isStaleChrome(ua, at), before(ua, at), ua);
+  }
+  const start = performance.now();
+  assert.equal(isStaleChrome(`Mozilla/5.0 Chrome/${'1'.repeat(100_000)}`, at), false);
+  assert.ok(performance.now() - start < 50);
 });
 
 test('browserOf: user-agent fallbacks and the client-hint edge cases', () => {
