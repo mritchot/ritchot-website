@@ -17,6 +17,8 @@ export interface SubscribeEnv {
   SITE_HOST?: string;
   /** Per reader, keyed by limitKey(), and counted per Cloudflare location. */
   SUBSCRIBE_LIMIT?: RateLimit;
+  /** For the whole site, one fixed key, and counted per Cloudflare location. */
+  SUBSCRIBE_ALL_LIMIT?: RateLimit;
 }
 
 /** The one call that leaves the Worker, so tests can replace it. */
@@ -30,6 +32,8 @@ export interface SubscribeDeps {
 const API = 'https://api.buttondown.com/v1/subscribers';
 const MAX_BODY = 4096;
 const TIMEOUT_MS = 8000;
+/** The one key every reader shares at the site-wide limit. */
+const ALL_KEY = 'site';
 // Above Buttondown's time to answer, so a creation and a collision take the
 // same time to answer. Buttondown's API runs in AWS us-west-2. Measured in
 // December 2026 from Singapore on a new connection, a refused request took
@@ -95,12 +99,17 @@ export async function handleSubscribe(
   const v4 = request.headers.get('cf-connecting-ip');
   const pseudo = v4 !== null && /^(24\d|25[0-5])\./.test(v4);
   const ip = (pseudo && request.headers.get('cf-connecting-ipv6')) || v4;
+  // The per-reader limit, then a coarse one for the whole site, so posts
+  // spread over many addresses still reach Buttondown at a bounded rate.
   // Without a binding every request is allowed; Buttondown's firewall and
   // its own daily cap still apply. A limiter error sends the reader to
   // Buttondown's page.
   const perReader = await allows(env.SUBSCRIBE_LIMIT, limitKey(ip));
   if (perReader === null) return reply('fallback');
   if (!perReader) return reply('limited');
+  const siteWide = await allows(env.SUBSCRIBE_ALL_LIMIT, ALL_KEY);
+  if (siteWide === null) return reply('fallback');
+  if (!siteWide) return reply('limited');
   let body: Uint8Array | null;
   try {
     body = await readCapped(request, MAX_BODY);

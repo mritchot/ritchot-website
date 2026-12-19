@@ -39,6 +39,7 @@ interface Env {
   SITE_HOST?: string;
   BUTTONDOWN_API_KEY?: string;
   SUBSCRIBE_LIMIT?: RateLimit;
+  SUBSCRIBE_ALL_LIMIT?: RateLimit;
   /** Per reader, keyed by limitKey(), and counted per Cloudflare location. */
   HIT_LIMIT?: RateLimit;
 }
