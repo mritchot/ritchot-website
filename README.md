@@ -22,7 +22,7 @@
 ## Projects
 
 - [AI Literacy for the Modern Workforce](https://ritchot.me/projects/ai-literacy-platform/) — a four-module, research-grounded AI literacy program, live at [ritchot.me/courses/ai-literacy](https://ritchot.me/courses/ai-literacy/). The course is closed and archived as of October 2026.
-- [AI Release Log](https://ritchot.me/projects/ai-release-log/) — announcements from AI labs in one list, live at [aireleaselog.com](https://aireleaselog.com/).
+- [AI Release Log](https://ritchot.me/projects/ai-release-log/) — announcements from AI labs collected into one list, live at [aireleaselog.com](https://aireleaselog.com/).
 - [JP-Startpage](https://ritchot.me/projects/jp-startpage/) — a keyboard-first browser startpage styled as a pseudo-Japanese terminal.
 - [Smart Mirror](https://ritchot.me/projects/smart-mirror/) — a launcher that turned the dead intercom mirror in my rented apartment into a clock, weather, and calendar display. The project is now archived.
 
