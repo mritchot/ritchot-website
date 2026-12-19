@@ -291,3 +291,15 @@ export async function markAlerted(db: D1Database, paths: string[], ts: number): 
     ),
   );
 }
+
+/** Days a view row is kept. */
+export const RETENTION_DAYS = 400;
+
+/** Deletes every view row older than RETENTION_DAYS before `nowSec`. No
+ *  index leads with ts, so the weekly run reads the whole table once. */
+export async function deleteOldViews(db: D1Database, nowSec: number): Promise<void> {
+  await db
+    .prepare('DELETE FROM views WHERE ts < ?1')
+    .bind(nowSec - RETENTION_DAYS * 86400)
+    .run();
+}

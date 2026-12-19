@@ -1,9 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { loadDashboard, periodFor, TRAIL_LIMIT } from '../src/queries.ts';
+import { deleteOldViews, loadDashboard, periodFor, RETENTION_DAYS, TRAIL_LIMIT } from '../src/queries.ts';
 
 /** A D1 stand-in that records each statement and its arguments, and answers
- *  with one row per statement keyed by the columns the SQL names. */
+ *  with one row per statement keyed by the columns the SQL names. A statement
+ *  run alone records that it ran. */
 function fakeDb() {
   const stmts = [];
   return {
@@ -13,7 +14,13 @@ function fakeDb() {
         bind(...args) {
           const st = { sql, args };
           stmts.push(st);
-          return st;
+          return {
+            ...st,
+            async run() {
+              st.ran = true;
+              return { meta: { changes: 0 } };
+            },
+          };
         },
       };
     },
@@ -172,4 +179,11 @@ test('loadDashboard reads at most TRAIL_LIMIT trail rows, newest first, and warn
     }
     assert.deepEqual(lines, warned ? [`stats: the period holds ${TRAIL_LIMIT} or more trail rows; only the newest ${TRAIL_LIMIT} are counted`] : []);
   }
+});
+
+test('deleteOldViews runs one delete of the view rows older than 400 days', async () => {
+  const db = fakeDb();
+  await deleteOldViews(db, NOW);
+  assert.equal(RETENTION_DAYS, 400);
+  assert.deepEqual(db.stmts, [{ sql: 'DELETE FROM views WHERE ts < ?1', args: [NOW - 400 * 86400], ran: true }]);
 });

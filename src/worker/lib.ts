@@ -222,9 +222,11 @@ export function utcDay(date: Date): string {
 }
 
 /** Sixteen hex characters of SHA-256 over the secret, the UTC day, the
- *  address, and the user agent. The day in the preimage rotates the value
- *  every 24 hours, so a stored hash cannot be joined across days or reversed
- *  to an address. The same scheme Bear, GoatCounter, and Plausible use. */
+ *  address, and the user agent. The day is mixed in, so the value changes
+ *  every 24 hours and a stored hash does not join to the same reader on
+ *  another day. The secret is a standing salt that is never rotated or
+ *  discarded: whoever holds both the salt and the table can hash a known
+ *  address and user agent with a stored day and test for a match. */
 export async function visitorHash(secret: string, day: string, ip: string, ua: string): Promise<string> {
   const bytes = new TextEncoder().encode(`${secret}|${day}|${ip}|${ua}`);
   const digest = await crypto.subtle.digest('SHA-256', bytes);
