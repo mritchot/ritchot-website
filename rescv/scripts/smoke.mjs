@@ -173,6 +173,10 @@ check(
     '<em>a</em> <strong>b</strong> <a href="https://example.org/c">c</a> <code>d&lt;e</code>',
   summaryOf('*a* **b** [c](https://example.org/c) `d<e`'),
 );
+// marked prints text after <pre>, <code>, <kbd> or <script> raw unless inline() escapes it
+const rawBlock = 'a <kbd><b/x>c</b/x> <code>d<e</code>';
+const rawBlockText = 'a &lt;kbd&gt;&lt;b/x&gt;c&lt;/b/x&gt; &lt;code&gt;d&lt;e&lt;/code&gt;';
+check('resume: text after a raw-block tag prints as text', summaryOf(rawBlock) === rawBlockText, summaryOf(rawBlock));
 check(
   'resume: a certification year is escaped',
   renderResume(parseResume(certDoc('- **A** — X • 20<21'))).includes('<span class="cyear">20&lt;21</span>'),
@@ -262,6 +266,8 @@ check(
   parseLetter('# N\n\n**L** | [e](mailto:e@x.y)\n\nDear X, <b>hi</b> <!-- c -->\n\nBye,\nN\n').body[0] ===
     'Dear X, &lt;b&gt;hi&lt;/b&gt; &lt;!-- c --&gt;',
 );
+const letterBody = (text) => parseLetter(`# N\n\n**L** | [e](mailto:e@x.y)\n\n${text}\n\nBye,\nN\n`).body[0];
+check('letter: text after a raw-block tag prints as text', letterBody(rawBlock) === rawBlockText, letterBody(rawBlock));
 check(
   'letter: root-relative body links resolve against the site',
   renderLetter(
