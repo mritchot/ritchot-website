@@ -110,7 +110,7 @@ test('barChart draws one visitors bar per point with a hover title, and labels i
   assert.match(barChart(sectionSeries('views'), 'day', { ...opts, tone: 'ai' }), /<div class="chart ai">/);
 });
 
-test('barChart: the running bucket is an outline', () => {
+test('barChart: the running bucket is shaded', () => {
   const svg = barChart(sectionSeries('views'), 'day', { id: 'a', title: 't', desc: 'd', partial: true });
   assert.match(svg, /<g><title>Thu, Sep 3, 2026: 18 visitors, 30 views<\/title><rect class="u partial"/);
   assert.equal(count(svg, /partial/g), 1);

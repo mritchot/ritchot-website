@@ -811,9 +811,9 @@ figcaption h3 {
   fill: var(--ai);
 }
 
-/* the bucket still running: an outline in the series color */
+/* the bucket still running: a light fill and an outline in the series color */
 .chart .bars rect.partial {
-  fill: transparent;
+  fill-opacity: 0.4;
   stroke-width: 1;
   vector-effect: non-scaling-stroke;
   shape-rendering: crispEdges;
@@ -894,16 +894,19 @@ figcaption h3 {
 }
 
 /* the running bucket: a section key in its series color; the overview's
-   outlines are both colors, so its key stays neutral */
+   bars are both colors, so its key stays neutral */
 .sw.out {
+  background: color-mix(in srgb, var(--ink-soft) 40%, transparent);
   box-shadow: inset 0 0 0 1px var(--ink-soft);
 }
 
 .sw.out.ink {
+  background: color-mix(in srgb, var(--ink) 40%, transparent);
   box-shadow: inset 0 0 0 1px var(--ink);
 }
 
 .sw.out.ai {
+  background: color-mix(in srgb, var(--ai) 40%, transparent);
   box-shadow: inset 0 0 0 1px var(--ai);
 }
 
