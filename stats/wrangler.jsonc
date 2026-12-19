@@ -7,6 +7,9 @@
   // render took 57 ms and the weekly digest 39 ms; a load at the trail cap
   // (TRAIL_LIMIT in src/queries.ts) took under 300 ms.
   "limits": { "cpu_ms": 5000 },
+  // Workers Logs keep console output and uncaught exceptions. The log entry
+  // for every request and cron run is off.
+  "observability": { "enabled": true, "logs": { "invocation_logs": false } },
   // Fonts, theme.js, favicon, touch icon, and the site's CSS are copied from the
   // site by `npm run assets`; the Worker answers every path the assets do not.
   "assets": { "directory": "./public", "binding": "ASSETS" },

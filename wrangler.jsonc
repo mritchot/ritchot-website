@@ -17,6 +17,9 @@
   // CPU time one request may use, in milliseconds. Serving, /hit and
   // /api/subscribe each need a few; a request past the limit fails.
   "limits": { "cpu_ms": 50 },
+  // Workers Logs keep console output and uncaught exceptions. The log entry
+  // for every request is off.
+  "observability": { "enabled": true, "logs": { "invocation_logs": false } },
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
