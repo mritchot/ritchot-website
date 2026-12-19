@@ -99,15 +99,24 @@ async function hit(request: Request, url: URL, env: Env, ctx: ExecutionContext):
     if (!report) return done;
     // Count only real pages: a course path must name a route of the app, whose
     // hash never reaches a server, and a site path must serve HTML from the assets.
-    const isPage = isCoursePath(report.path)
-      ? isCourseView(report.path)
-      : await servesHtml(env.ASSETS, new URL(report.path, url.origin));
-    if (!isPage) return done;
+    let path: string;
+    if (isCoursePath(report.path)) {
+      if (!isCourseView(report.path)) return done;
+      path = report.path;
+    } else {
+      // A path with dot segments or a backslash resolves to another path, or
+      // another host, than the one sent; only a path that is already its own
+      // resolution counts, so the stored path is the page that was checked.
+      const target = new URL(report.path, url.origin);
+      if (target.origin !== url.origin || target.pathname !== report.path) return done;
+      if (!(await servesHtml(env.ASSETS, target))) return done;
+      path = target.pathname;
+    }
     const row: Row = {
       ts: Math.floor(now.valueOf() / 1000),
       day: utcDay(now),
       kind: 'page',
-      path: normalizePath(report.path),
+      path: normalizePath(path),
       referrer: referrerHost(report.referrer, host),
       browser: browserOf(ua, request.headers.get('sec-ch-ua')),
       country: typeof cf?.country === 'string' ? cf.country : null,

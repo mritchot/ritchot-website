@@ -18,6 +18,8 @@ import {
   utcDay,
   visitorHash,
 } from '../src/worker/lib.ts';
+import { SCHEMA } from '../src/worker/schema.ts';
+import worker from '../src/worker/index.ts';
 
 const CHROME =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36';
@@ -253,4 +255,65 @@ test('normalizePath caps at 512 characters; utcDay is the UTC calendar day', () 
   assert.equal(normalizePath(`/${'x'.repeat(600)}`).length, 512);
   assert.equal(normalizePath('/writing/a/'), '/writing/a/');
   assert.equal(utcDay(new Date('2026-09-07T23:59:59.999Z')), '2026-09-07');
+});
+
+const SITE = 'https://ritchot.me';
+
+/** The collector's bindings as stand-ins: the assets serve HTML at the given
+ *  paths and 404 elsewhere, and STATS keeps the arguments of every insert. */
+function collector(pages = ['/about/']) {
+  const fetched = [];
+  const inserts = [];
+  const jobs = [];
+  const env = {
+    ASSETS: {
+      async fetch(req) {
+        fetched.push(req.url);
+        return pages.includes(new URL(req.url).pathname)
+          ? new Response('<p>page</p>', { headers: { 'content-type': 'text/html; charset=utf-8' } })
+          : new Response('Not found', { status: 404 });
+      },
+    },
+    STATS: { prepare: () => ({ first: async () => SCHEMA, bind: (...args) => ({ run: async () => inserts.push(args) }) }) },
+    VISITOR_SALT: 'salt',
+  };
+  const ctx = { waitUntil: (job) => jobs.push(job), passThroughOnException() {} };
+  const send = async (req) => {
+    const res = await worker.fetch(req, env, ctx);
+    await Promise.all(jobs);
+    return res;
+  };
+  return { env, send, fetched, stored: () => inserts.map((args) => args[3]) };
+}
+
+function beacon(path, headers = {}, body = new URLSearchParams({ p: path, r: '' })) {
+  return new Request(`${SITE}/hit`, {
+    method: 'POST',
+    headers: { 'user-agent': FIREFOX, 'sec-fetch-site': 'same-origin', origin: SITE, ...headers },
+    body,
+    duplex: 'half',
+  });
+}
+
+test('/hit: a site path counts only when it is its own resolution on the site origin', async () => {
+  const c = collector();
+  for (const path of ['/X/../about/', '/./about/', '/\\evil.example/about/', '/x/%2e%2e/about/', '/\\[bad/']) {
+    assert.equal((await c.send(beacon(path))).status, 204, path);
+  }
+  assert.deepEqual(c.fetched, []);
+  assert.deepEqual(c.stored(), []);
+  assert.equal((await c.send(beacon('/about/'))).status, 204);
+  assert.deepEqual(c.fetched, [`${SITE}/about/`]);
+  assert.deepEqual(c.stored(), ['/about/']);
+  // a path the assets do not serve as HTML is not counted
+  await c.send(beacon('/missing/'));
+  assert.deepEqual(c.stored(), ['/about/']);
+});
+
+test('/hit: a course view is stored as sent, hash included, without an assets fetch', async () => {
+  const c = collector();
+  await c.send(beacon('/courses/ai-literacy/#/module/2'));
+  await c.send(beacon('/courses/ai-literacy/../about/'));
+  assert.deepEqual(c.fetched, []);
+  assert.deepEqual(c.stored(), ['/courses/ai-literacy/#/module/2']);
 });
