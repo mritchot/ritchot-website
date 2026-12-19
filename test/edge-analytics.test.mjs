@@ -259,20 +259,31 @@ test('normalizePath caps at 512 characters; utcDay is the UTC calendar day', () 
 
 const SITE = 'https://ritchot.me';
 
+/** Paths the assets answer with a 307 to the page, as their trailing-slash
+ *  handling does. */
+const ALIASES = { '/about': '/about/', '/about/index.html': '/about/', '/about//': '/about/', '/%61bout/': '/about/' };
+
 /** The collector's bindings as stand-ins: the assets serve HTML at the given
- *  paths and 404 elsewhere, and STATS keeps the arguments of every insert.
- *  `extra` adds bindings. */
+ *  paths, redirect the aliases and 404 elsewhere, and STATS keeps the
+ *  arguments of every insert. `extra` adds bindings. */
 function collector(pages = ['/about/'], extra = {}) {
   const fetched = [];
   const inserts = [];
   const jobs = [];
+  const answer = (path) =>
+    pages.includes(path)
+      ? new Response('<p>page</p>', { headers: { 'content-type': 'text/html; charset=utf-8' } })
+      : ALIASES[path]
+        ? new Response(null, { status: 307, headers: { location: ALIASES[path] } })
+        : new Response('Not found', { status: 404 });
   const env = {
     ASSETS: {
       async fetch(req) {
         fetched.push(req.url);
-        return pages.includes(new URL(req.url).pathname)
-          ? new Response('<p>page</p>', { headers: { 'content-type': 'text/html; charset=utf-8' } })
-          : new Response('Not found', { status: 404 });
+        const res = answer(new URL(req.url).pathname);
+        // As the real binding does, a request left to follow redirects gets
+        // the page the 307 names.
+        return res.status === 307 && req.redirect === 'follow' ? answer(res.headers.get('location')) : res;
       },
     },
     STATS: { prepare: () => ({ first: async () => SCHEMA, bind: (...args) => ({ run: async () => inserts.push(args) }) }) },
@@ -309,6 +320,17 @@ test('/hit: a site path counts only when it is its own resolution on the site or
   assert.deepEqual(c.stored(), ['/about/']);
   // a path the assets do not serve as HTML is not counted
   await c.send(beacon('/missing/'));
+  assert.deepEqual(c.stored(), ['/about/']);
+});
+
+test('/hit: a path the assets redirect is not counted, though the page it names is', async () => {
+  const c = collector();
+  const aliases = Object.keys(ALIASES);
+  for (const path of aliases) await c.send(beacon(path));
+  // each alias is its own resolution, so only the assets check turns it away
+  assert.deepEqual(c.fetched, aliases.map((path) => `${SITE}${path}`));
+  assert.deepEqual(c.stored(), []);
+  await c.send(beacon('/about/'));
   assert.deepEqual(c.stored(), ['/about/']);
 });
 

@@ -121,7 +121,8 @@ async function hit(request: Request, url: URL, env: Env, ctx: ExecutionContext):
     } else {
       // A path with dot segments or a backslash resolves to another path, or
       // another host, than the one sent; only a path that is already its own
-      // resolution counts, so the stored path is the page that was checked.
+      // resolution, and that the assets serve without a redirect, counts, so
+      // the stored path is the page that was checked.
       const target = new URL(report.path, url.origin);
       if (target.origin !== url.origin || target.pathname !== report.path) return done;
       if (!(await servesHtml(env.ASSETS, target))) return done;
@@ -143,8 +144,11 @@ async function hit(request: Request, url: URL, env: Env, ctx: ExecutionContext):
   return done;
 }
 
+/** Whether the assets answer `url` itself with HTML. A redirect is not a
+ *  page: the assets send /about, /about/index.html and other aliases to
+ *  /about/ with a 307, which a followed fetch would count under the alias. */
 async function servesHtml(assets: Fetcher, url: URL): Promise<boolean> {
-  const page = await assets.fetch(new Request(url));
+  const page = await assets.fetch(new Request(url, { redirect: 'manual' }));
   const isHtml = page.status === 200 && /^text\/html\b/i.test(page.headers.get('content-type') ?? '');
   await page.body?.cancel();
   return isHtml;
