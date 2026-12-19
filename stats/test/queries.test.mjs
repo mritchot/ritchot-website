@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { loadDashboard, periodFor } from '../src/queries.ts';
+import { loadDashboard, periodFor, TRAIL_LIMIT } from '../src/queries.ts';
 
 /** A D1 stand-in that records each statement and its arguments, and answers
  *  with one row per statement keyed by the columns the SQL names. */
@@ -150,5 +150,26 @@ test('loadDashboard reads seeds only when the window opens after a UTC midnight'
       assert.equal(from % 86400, 0);
       assert.ok(to > from && to - from < 86400, `${range} at offset ${offset}`);
     }
+  }
+});
+
+test('loadDashboard reads at most TRAIL_LIMIT trail rows, newest first, and warns when the cap is reached', async () => {
+  const at = Date.parse('2026-12-15T00:00:00Z') / 1000;
+  const row = (i) => ({ day: '2026-12-15', visitor: `v${i % 500}`, ts: at + (i % 80000), kind: 'page', path: '/', referrer: null, browser: 'Chrome', country: 'SG' });
+  const { cur, prev } = periodFor('7', TODAY, NOW, 0);
+  const saved = console.warn;
+  for (const [n, warned] of [[TRAIL_LIMIT - 1, false], [TRAIL_LIMIT, true]]) {
+    const lines = [];
+    console.warn = (...args) => lines.push(args.join(' '));
+    try {
+      const db = viewsDb(Array.from({ length: n }, (_, i) => row(i)));
+      const d = await loadDashboard(db, cur, prev, 'day', TODAY, 0, 'UTC');
+      const trail = db.stmts.find((s) => s.sql.includes("kind IN ('page', 'doc')"));
+      assert.match(trail.sql, new RegExp(` ORDER BY ts DESC LIMIT ${TRAIL_LIMIT}$`));
+      assert.equal(d.total.page.views, n);
+    } finally {
+      console.warn = saved;
+    }
+    assert.deepEqual(lines, warned ? [`stats: the period holds ${TRAIL_LIMIT} or more trail rows; only the newest ${TRAIL_LIMIT} are counted`] : []);
   }
 });
