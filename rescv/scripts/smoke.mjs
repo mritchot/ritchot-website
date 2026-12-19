@@ -125,6 +125,28 @@ throws(
   /extra paragraph under Summary/,
 );
 
+const head = contactDoc('**L** | [e](mailto:e@x.y)');
+throws(
+  'resume: a block no section takes is refused, not dropped',
+  () => parseResume(`${head}\n## Summary\n\nText.\n\n> a quote\n`),
+  /unsupported blockquote block in the Summary section/,
+);
+throws(
+  'resume: a ### heading outside Experience and Education refused',
+  () => parseResume(`${head}\n## Certifications\n\n### Group\n\n- **A** — X • 2020\n`),
+  /unsupported ### heading block in the Certifications section/,
+);
+throws(
+  'resume: an Experience paragraph before any ### entry refused',
+  () => parseResume(`${head}\n## Experience\n\n**Org** | 2020 | City\n`),
+  /unsupported paragraph block in the Experience section/,
+);
+throws(
+  'resume: a second paragraph before the first section refused',
+  () => parseResume(`${head}\nStray prose.\n\n## Summary\n\nText.\n`),
+  /unsupported paragraph block in the header/,
+);
+
 const piped = parseResume(
   `${contactDoc('**L** | [e](mailto:e@x.y)')}\n## Experience\n\n### Role\n\n**[Org](https://maps.example.org/a|b)** | Jan 2020 | City\n`,
 ).experience[0];
