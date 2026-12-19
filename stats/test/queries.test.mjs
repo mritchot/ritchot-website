@@ -79,9 +79,30 @@ for (const offset of [0, 8 * 3600]) {
   }
 }
 
-/** A D1 stand-in holding view rows: the trail and the seed statements
- *  answer with the stored rows inside their ts bounds. */
-function viewsDb(views) {
+/** The rows sorted by the statement's ORDER BY terms. Rows that every term
+ *  leaves tied come back newest id first, as SQLite returned them for
+ *  `ts DESC` alone; the ids are dropped, since no statement selects them. */
+function ordered(sql, rows) {
+  const by = / ORDER BY (.+?)(?: LIMIT \d+)?$/.exec(sql)?.[1];
+  if (!by) return rows.map(({ id, ...r }) => r);
+  const terms = by.split(', ').map((t) => t.split(' '));
+  return [...rows]
+    .sort((a, b) => b.id - a.id)
+    .sort((a, b) => {
+      for (const [col, dir] of terms) {
+        const d = a[col] - b[col];
+        if (d) return dir === 'DESC' ? -d : d;
+      }
+      return 0;
+    })
+    .map(({ id, ...r }) => r);
+}
+
+/** A D1 stand-in holding view rows, numbered from id 1 in insertion order:
+ *  the trail and the seed statements answer with the stored rows inside
+ *  their ts bounds. */
+function viewsDb(rows) {
+  const views = rows.map((r, i) => ({ id: i + 1, ...r }));
   const stmts = [];
   return {
     stmts,
@@ -98,8 +119,8 @@ function viewsDb(views) {
       return list.map(({ sql, args }) => {
         const [lo, hi] = args;
         const inside = (r) => (lo === undefined || r.ts >= lo) && (hi === undefined || r.ts < hi);
-        if (sql.includes("kind IN ('page', 'doc')")) return { results: views.filter(inside) };
-        if (/^SELECT day, visitor, ts, kind, path, referrer FROM/.test(sql)) return { results: views.filter((r) => r.kind === 'page' && inside(r)) };
+        if (sql.includes("kind IN ('page', 'doc')")) return { results: ordered(sql, views.filter(inside)) };
+        if (/^SELECT day, visitor, ts, kind, path, referrer FROM/.test(sql)) return { results: ordered(sql, views.filter((r) => r.kind === 'page' && inside(r))) };
         return { results: [] };
       });
     },
@@ -172,13 +193,22 @@ test('loadDashboard reads at most TRAIL_LIMIT trail rows, newest first, and warn
       const db = viewsDb(Array.from({ length: n }, (_, i) => row(i)));
       const d = await loadDashboard(db, cur, prev, 'day', TODAY, 0, 'UTC');
       const trail = db.stmts.find((s) => s.sql.includes("kind IN ('page', 'doc')"));
-      assert.match(trail.sql, new RegExp(` ORDER BY ts DESC LIMIT ${TRAIL_LIMIT}$`));
+      assert.match(trail.sql, new RegExp(` ORDER BY ts DESC, id ASC LIMIT ${TRAIL_LIMIT}$`));
       assert.equal(d.total.page.views, n);
     } finally {
       console.warn = saved;
     }
     assert.deepEqual(lines, warned ? [`stats: the period holds ${TRAIL_LIMIT} or more trail rows; only the newest ${TRAIL_LIMIT} are counted`] : []);
   }
+});
+
+test('loadDashboard keeps two same-second page views from one visitor in the order they were stored', async () => {
+  const ts = Date.parse('2026-12-14T09:00:00Z') / 1000;
+  const view = (path, referrer) => ({ day: '2026-12-14', visitor: 'a', ts, kind: 'page', path, referrer, browser: 'Chrome', country: 'SG' });
+  const { cur, prev } = periodFor('7', TODAY, NOW, 0);
+  const d = await loadDashboard(viewsDb([view('/a/', 'google.com'), view('/b/', 'bing.com')]), cur, prev, 'day', TODAY, 0, 'UTC');
+  assert.deepEqual(d.visitors.map((v) => [v.referrer, v.steps.map((s) => s.path)]), [['google.com', ['/a/', '/b/']]]);
+  assert.deepEqual(d.site.referrers, [{ name: 'google.com', views: 2, uniques: 1 }]);
 });
 
 test('deleteOldViews runs one delete of the view rows older than 400 days', async () => {

@@ -113,11 +113,13 @@ export async function loadDashboard(
     stmts.push(db.prepare(sql).bind(...args));
   };
   // The cap bounds what the Worker holds. Its ORDER BY makes the sorter read
-  // every row twice; sections.ts sorts again in time order.
+  // every row twice; sections.ts sorts again in time order. id puts
+  // same-second rows in the order they were stored, the order the index
+  // gives without a sort, which sections.ts's stable sort keeps.
   const trail = within(cur, offset, "kind IN ('page', 'doc') AND crawler = 0", 1);
   add(
     'trail',
-    `SELECT day, visitor, ts, kind, path, referrer, browser, country FROM views WHERE ${trail.where} ORDER BY ts DESC LIMIT ${TRAIL_LIMIT}`,
+    `SELECT day, visitor, ts, kind, path, referrer, browser, country FROM views WHERE ${trail.where} ORDER BY ts DESC, id ASC LIMIT ${TRAIL_LIMIT}`,
     trail.args,
   );
   // A window that opens after a UTC midnight (local days, the last 24
