@@ -7,8 +7,9 @@
  * Anything else in that line is not a contact detail. A program or portfolio
  * URL belongs with the work it documents: in the resume's featured-project
  * links line, or in the body of the letter that discusses it. Those are
- * returned separately so the caller can report them; nothing is dropped
- * silently.
+ * returned separately so the caller can report them, and so is any text
+ * between the items other than a separator; nothing is dropped silently. An
+ * image is refused, as it is in the rest of the document.
  *
  * Labels for the recognized roles are normalized to the ones the website uses,
  * so the personal site reads "Website" however the markdown happens to write
@@ -17,7 +18,10 @@
 
 import { marked } from 'marked';
 import { esc, escAttr } from './esc.mjs';
-import { allowedHref } from './links.mjs';
+import { allowedHref, trimHref } from './links.mjs';
+
+/** What may stand between two contact items. */
+const SEPARATORS = /[\s|·•]+/gu;
 
 /**
  * Lifts the contact line out of any document that carries one — the first
@@ -26,7 +30,7 @@ import { allowedHref } from './links.mjs';
  * remembering to keep two files in step.
  *
  * @param {string} md
- * @returns {{items: Array<object>, extra: Array<object>}}
+ * @returns {{items: Array<object>, extra: Array<object>, dropped: Array<string>}}
  */
 export function contactFromMarkdown(md) {
   const paragraph = marked.lexer(md).find((t) => t.type === 'paragraph');
@@ -36,28 +40,43 @@ export function contactFromMarkdown(md) {
 
 /**
  * @param {object} paragraph a marked paragraph token
- * @returns {{items: Array<object>, extra: Array<object>}}
+ * @returns {{items: Array<object>, extra: Array<object>, dropped: Array<string>}}
  */
 export function parseContact(paragraph) {
   const items = [];
   const extra = [];
+  const dropped = [];
 
-  const mailto = paragraph.tokens.find((t) => t.type === 'link' && t.href.startsWith('mailto:'));
-  const emailDomain = mailto?.href.split('@')[1]?.toLowerCase() ?? null;
+  const links = new Map(
+    paragraph.tokens.filter((t) => t.type === 'link').map((t) => [t, trimHref(t.href)]),
+  );
+  const mailto = [...links.values()].find((href) => href.startsWith('mailto:'));
+  const emailDomain = mailto?.split('@')[1]?.toLowerCase() ?? null;
 
   for (const tok of paragraph.tokens) {
     if (tok.type === 'strong') {
       items.push({ icon: 'pin', label: tok.text, url: null });
       continue;
     }
-    if (tok.type !== 'link') continue;
+    if (tok.type === 'image') {
+      throw new Error(
+        `unsupported image in the contact line — the PDF carries no images. Remove it.` +
+          `\n  ${tok.raw.slice(0, 80)}`,
+      );
+    }
+    if (tok.type !== 'link') {
+      const text = (tok.raw ?? '').replace(SEPARATORS, ' ').trim();
+      if (text) dropped.push(text);
+      continue;
+    }
 
-    const role = roleFor(tok.href, emailDomain);
-    if (role) items.push({ icon: role.icon, label: role.label ?? tok.text, url: tok.href });
-    else extra.push({ label: tok.text, url: tok.href });
+    const href = links.get(tok);
+    const role = roleFor(href, emailDomain);
+    if (role) items.push({ icon: role.icon, label: role.label ?? tok.text, url: href });
+    else extra.push({ label: tok.text, url: href });
   }
 
-  return { items, extra };
+  return { items, extra, dropped };
 }
 
 /**

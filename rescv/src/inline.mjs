@@ -6,12 +6,12 @@
  * <script> tag, marked marks the following text as already escaped and
  * prints it raw, so text there is escaped too. Emphasis, links and code
  * render as marked renders them, except that a link whose target fails
- * allowedHref prints its text with no anchor. An image is refused: the
- * renderer prints none.
+ * allowedHref prints its text with no anchor, and a target loses the
+ * whitespace at its ends. An image is refused: the renderer prints none.
  */
 import { Marked } from 'marked';
 import { esc } from './esc.mjs';
-import { allowedHref, decodeRefs } from './links.mjs';
+import { allowedHref, decodeRefs, trimHref } from './links.mjs';
 
 /** The images the current parse met. inline() refuses them once marked
  *  returns, because marked adds a bug-report line to any error thrown inside
@@ -29,6 +29,7 @@ const md = new Marked({
   walkTokens: (token) => {
     if (token.type === 'text') token.escaped = false;
     if (token.type === 'image') images.push(token.raw);
+    if (token.type === 'link') token.href = trimHref(token.href);
   },
 });
 
