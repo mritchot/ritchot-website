@@ -211,6 +211,12 @@ check(
 const rawBlock = 'a <kbd><b/x>c</b/x> <code>d<e</code>';
 const rawBlockText = 'a &lt;kbd&gt;&lt;b/x&gt;c&lt;/b/x&gt; &lt;code&gt;d&lt;e&lt;/code&gt;';
 check('resume: text after a raw-block tag prints as text', summaryOf(rawBlock) === rawBlockText, summaryOf(rawBlock));
+// an image would print as a broken-image icon, or load from the disk or the network
+const noImage = /^unsupported image — the PDF carries no images\. Remove it, or write what it shows as text\.\n {2}!\[/;
+for (const image of ['![a](file:///etc/hosts)', '![a](https://example.org/p.png)', '![](data:image/png;base64,AA==)', '[![a](p.png)](https://example.org)']) {
+  throws(`resume: image ${image} refused`, () => summaryOf(`x ${image} y`), noImage);
+}
+throws('letter: an image in the body refused', () => parseLetter(`${head}\nSee ![a](file:///p.png).\n\nBye,\nN\n`), noImage);
 check(
   'resume: a certification year is escaped',
   renderResume(parseResume(certDoc('- **A** — X • 20<21'))).includes('<span class="cyear">20&lt;21</span>'),
