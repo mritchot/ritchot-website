@@ -7,14 +7,14 @@
  */
 import { fontFaceCss, css } from './assets.mjs';
 import { icon } from './icons.mjs';
-import { absolutize, siteBase } from './links.mjs';
+import { absolutize, allowedHref, siteBase } from './links.mjs';
 import { contactHtml } from './contact.mjs';
 import { esc, escAttr } from './esc.mjs';
 
 const SEP = '<span aria-hidden="true">·</span>';
 
 const link = (url, body, cls) =>
-  url ? `<a${cls ? ` class="${cls}"` : ''} href="${escAttr(url)}">${body}</a>` : body;
+  url && allowedHref(url) ? `<a${cls ? ` class="${cls}"` : ''} href="${escAttr(url)}">${body}</a>` : body;
 
 function head(doc) {
   return `<header class="head">
@@ -36,7 +36,9 @@ const bullets = (list) =>
 function featured(f) {
   const heading = `Featured project<span class="fdash" aria-hidden="true"> — </span><span class="ftitle">${esc(f.title)}</span>`;
   const links = f.links.length
-    ? `<p class="featured-links">${f.links.map((l) => `<a href="${escAttr(l.url)}">${esc(l.label)} ↗</a>`).join('')}</p>`
+    ? `<p class="featured-links">${f.links
+        .map((l) => (allowedHref(l.url) ? `<a href="${escAttr(l.url)}">${esc(l.label)} ↗</a>` : `<span>${esc(l.label)}</span>`))
+        .join('')}</p>`
     : '';
   return section('featured', heading, `${bullets(f.bullets)}${links}`);
 }

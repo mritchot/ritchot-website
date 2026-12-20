@@ -18,7 +18,7 @@ import { renderLetter } from '../src/template-letter.mjs';
 import { renderFitted, PAGE, LETTER_SIZES, RESUME_SIZES } from '../src/pdf.mjs';
 import { countMarkerAnnotations, fittingPick } from '../../scripts/lib/page-balance.mjs';
 import { contactFromMarkdown } from '../src/contact.mjs';
-import { absolutize, countRelative, siteBase } from '../src/links.mjs';
+import { absolutize, allowedHref, countRelative, siteBase } from '../src/links.mjs';
 import { args } from '../src/cli.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -220,6 +220,87 @@ check(
 );
 check('links: countRelative counts root-relative hrefs', countRelative('<a href="/a">1</a><a href="https://x/b">2</a>') === 1);
 check('links: siteBase without a site link is null', siteBase([{ icon: 'envelope', url: 'mailto:x@y.z' }]) === null);
+// a site link that is not http or https gives no base: root-relative links stay relative for the CLI to report
+const leavesRelative = (render) => {
+  try {
+    return countRelative(render()) === 1;
+  } catch {
+    return false;
+  }
+};
+for (const site of ['ftp://example.org', 'wss://example.org/', 'data://example.org/x', 'javascript://example.org/']) {
+  const siteHead = contactDoc(`**L** | [e](mailto:e@example.org) | [site](${site})`);
+  const items = parseResume(siteHead).contact;
+  check(`links: a ${site} site link gives no base`, items.some((c) => c.icon === 'globe') && siteBase(items) === null);
+  check(
+    `links: a ${site} site link leaves /x relative in the resume`,
+    leavesRelative(() => renderResume(parseResume(`${siteHead}\n## Summary\n\n[x](/x)\n`))),
+  );
+  check(
+    `links: a ${site} site link leaves /x relative in the letter`,
+    leavesRelative(() => renderLetter(parseLetter(`${siteHead}\nSee [x](/x).\n\nBye,\nN\n`))),
+  );
+}
+
+// --- link schemes -----------------------------------------------------------
+
+// no parentheses, so the ### heading's [text](url) form can carry each target
+const BLOCKED = ['javascript:x', 'JaVaScRiPt:x', 'java\tscript:x', ' javascript:x', 'data:text/html,x', 'vbscript:x', 'file:///etc/hosts'];
+const ALLOWED = ['http://example.org/a', 'https://example.org/a', 'mailto:x@example.org', 'tel:+6560000000'];
+const shown = (target) => JSON.stringify(target);
+const anchors = (html) => (html.match(/<a\b/g) ?? []).length;
+const linkLine = (target) => `[View it](<${target}>)`;
+const featuredDoc = (line) => `${head}\n## Featured Project — P\n\n- a bullet\n\n${line}\n`;
+const roleDoc = (target) => `${head}\n## Experience\n\n### [Role](${target})\n\n**Org** | 2020 | City\n`;
+for (const target of BLOCKED) {
+  check(`schemes: ${shown(target)} refused`, !allowedHref(target));
+  check(`schemes: ${shown(target)} inline link prints its text`, summaryOf(`a [c](<${target}>) b`) === 'a c b', summaryOf(`a [c](<${target}>) b`));
+  check(
+    `schemes: ${shown(target)} featured link prints its text`,
+    renderResume(parseResume(featuredDoc(linkLine(target)))).includes('<p class="featured-links"><span>View it</span></p>'),
+  );
+  const role = renderResume(parseResume(roleDoc(target)));
+  check(`schemes: ${shown(target)} heading link prints its text`, role.includes('<h3>Role</h3>') && !role.includes('class="doc"'));
+}
+for (const target of ALLOWED) {
+  check(`schemes: ${shown(target)} allowed`, allowedHref(target));
+  check(`schemes: ${shown(target)} inline link keeps its anchor`, summaryOf(`[c](${target})`) === `<a href="${target}">c</a>`);
+  check(
+    `schemes: ${shown(target)} featured link keeps its anchor`,
+    renderResume(parseResume(featuredDoc(linkLine(target)))).includes(`<a href="${target}">View it ↗</a>`),
+  );
+  check(`schemes: ${shown(target)} heading link keeps its anchor`, renderResume(parseResume(roleDoc(target))).includes(`<a class="doc" href="${target}">Role</a>`));
+}
+// relative and scheme-less targets render as they always have
+for (const target of ['/docs/a.pdf', 'example.org/a', '#part', '//example.org/a', 'a?b=c:d']) {
+  check(`schemes: relative ${shown(target)} kept`, allowedHref(target) && summaryOf(`[c](${target})`) === `<a href="${target}">c</a>`);
+}
+// marked writes an href's character references for the reader to decode
+for (const target of ['javascript&colon;x', 'javascript&#58;x', 'javascript&#x3A;x', 'java&Tab;script:x', 'java&#9;script:x', '&fjlig;:x', 'f&fjlig;oo:x']) {
+  check(`schemes: ${shown(target)} decodes to a refused target`, summaryOf(`[c](${target})`) === 'c', summaryOf(`[c](${target})`));
+}
+check('schemes: a reference after an allowed scheme stays as marked wrote it', summaryOf('[c](https://example.org/?a=1&amp;b=2)') === '<a href="https://example.org/?a=1&amp;b=2">c</a>');
+check('schemes: an autolink with a refused scheme prints its text', summaryOf('<javascript:x>') === 'javascript:x', summaryOf('<javascript:x>'));
+check('schemes: emphasis in a refused link survives', summaryOf('[*c*](javascript:x)') === '<em>c</em>');
+// the contact line: a refused target with a recognized host prints its label
+const contactLinks = renderResume(
+  parseResume(
+    contactDoc(
+      '**L** | [e](mailto:e@example.org) | [LinkedIn](javascript://www.linkedin.com/%0Ax) | ' +
+        '[GitHub](JaVaScRiPt://github.com/x) | [site](data://example.org/x)',
+    ),
+  ),
+);
+check(
+  'schemes: contact links with refused schemes print their labels',
+  anchors(contactLinks) === 1 && /<\/svg>LinkedIn<\/span>/.test(contactLinks) && /<\/svg>GitHub<\/span>/.test(contactLinks),
+);
+const letterLinks = parseLetter(`${head}\nSee [c](JaVaScRiPt:x) and [d](https://example.org/d).\n\nBye,\nN\n`).body[0];
+check(
+  'schemes: a letter body link with a refused scheme prints its text',
+  letterLinks === 'See c and <a href="https://example.org/d">d</a>.',
+  letterLinks,
+);
 
 // --- CLI argument handling --------------------------------------------------
 

@@ -17,6 +17,7 @@
 
 import { marked } from 'marked';
 import { esc, escAttr } from './esc.mjs';
+import { allowedHref } from './links.mjs';
 
 /**
  * Lifts the contact line out of any document that carries one — the first
@@ -89,7 +90,7 @@ export function contactHtml(items, icon) {
     .map(
       (c) =>
         `<span class="item">${icon(c.icon)}` +
-        `${c.url ? `<a href="${escAttr(c.url)}">${esc(c.label)}</a>` : esc(c.label)}</span>`,
+        `${c.url && allowedHref(c.url) ? `<a href="${escAttr(c.url)}">${esc(c.label)}</a>` : esc(c.label)}</span>`,
     )
     .join('<span aria-hidden="true">·</span>');
 }
