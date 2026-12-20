@@ -34,6 +34,18 @@ export function allowedHref(url) {
   return scheme === undefined || SCHEMES.has(scheme);
 }
 
+/**
+ * A link target with whitespace and control characters taken off both ends.
+ * A reader strips only ASCII ones before it resolves a target, so a no-break
+ * space left at the front turns a full URL into a relative, dead link.
+ *
+ * @param {string} url
+ * @returns {string}
+ */
+export function trimHref(url) {
+  return String(url).replace(EDGES, '');
+}
+
 /** The named references that decode to characters a scheme can hold or the
  *  URL parser drops; `fjlig` is the one that decodes to letters. Every other
  *  named reference decodes to a character that ends a scheme, as the `&` left
@@ -96,7 +108,23 @@ export function absolutize(html, base) {
   return html.replace(/href="(\/[^"]*)"/g, (_, path) => `href="${new URL(path, base).href}"`);
 }
 
-/** @returns {number} how many root-relative hrefs the HTML still carries */
+/** The references an attribute value is escaped with. */
+const ATTR = { amp: '&', quot: '"', '#39': "'", lt: '<', gt: '>' };
+
+/**
+ * @returns {number} how many hrefs the HTML carries that are not full URLs.
+ * A PDF has no base, so each one is dead: a root-relative path with no site
+ * to resolve against, a bare file name, or a target whose first character a
+ * reader does not strip.
+ */
 export function countRelative(html) {
-  return (html.match(/href="\/[^"]*"/g) ?? []).length;
+  let n = 0;
+  for (const [, href] of html.matchAll(/href="([^"]*)"/g)) {
+    try {
+      new URL(href.replace(/&(amp|quot|#39|lt|gt);/g, (_, name) => ATTR[name]));
+    } catch {
+      n += 1;
+    }
+  }
+  return n;
 }

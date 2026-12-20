@@ -33,6 +33,7 @@ export function parseLetter(md, { date } = {}) {
     name: '',
     contact: [],
     contactExtra: [],
+    contactDropped: [],
     date: date || formatDate(),
     subject: '',
     body: [],
@@ -63,9 +64,10 @@ export function parseLetter(md, { date } = {}) {
   if (!paragraphs.length) throw new Error('no body found');
 
   // the contact line is the first paragraph, parsed exactly as the resume's is
-  const { items, extra } = parseContact(paragraphs.shift());
+  const { items, extra, dropped } = parseContact(paragraphs.shift());
   doc.contact = items;
   doc.contactExtra = extra;
+  doc.contactDropped = dropped;
 
   // an opening line that is bold edge to edge — with no interior close — is
   // the subject; a paragraph merely starting and ending bold is body prose

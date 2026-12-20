@@ -254,6 +254,38 @@ check(
   'contact: contactFromMarkdown lifts the same five items',
   contactFromMarkdown(await readFile(join(root, 'fixtures/resume-sample.md'), 'utf8')).items.length === 5,
 );
+{
+  const noted = parseResume(contactDoc('**L** (open to relocation) | [e](mailto:e@x.y) · +1 555 0100'));
+  check(
+    'contact: text between the items is returned for the caller to report',
+    noted.contactDropped.join(' / ') === '(open to relocation) / +1 555 0100',
+    noted.contactDropped.join(' / '),
+  );
+  check(
+    'contact: separators alone report nothing',
+    parseResume(contactDoc('**L** | [e](mailto:e@x.y) · [GitHub](https://github.com/x) • [LinkedIn](https://www.linkedin.com/in/x)'))
+      .contactDropped.length === 0,
+  );
+  throws(
+    'contact: an image is refused',
+    () => parseResume(contactDoc('**L** | ![me](https://x.y/me.png) | [e](mailto:e@x.y)')),
+    /unsupported image in the contact line/,
+  );
+  // a reader strips only ASCII whitespace before it resolves a target
+  const edged = parseResume(contactDoc('**L** | [e](mailto:e@x.y) | [GitHub](<\u00a0https://github.com/x\u00a0>)'));
+  check(
+    'contact: a no-break space at either end of a target is trimmed and the role still recognized',
+    edged.contact.find((c) => c.icon === 'github')?.url === 'https://github.com/x',
+  );
+  const body = renderLetter(parseLetter(`# N\n\n**L** | [e](mailto:e@x.y)\n\nDear X,\n\nSee [x](<\u00a0https://a.example/b>).\n\nBye,\nN\n`));
+  check('links: a no-break space before a body link target is trimmed', body.includes('href="https://a.example/b"'), '');
+  check('links: countRelative counts a bare file name', countRelative('<a href="cv.pdf">1</a><a href="mailto:e@x.y">2</a>') === 1);
+  check(
+    'links: countRelative counts a target that opens with a no-break space reference',
+    countRelative('<a href="&nbsp;https://a.example/b">1</a><a href="https://a.example/?a=1&amp;b=2">2</a>') === 1,
+  );
+}
+
 throws('contact: markdown without a paragraph refused', () => contactFromMarkdown('# Only a heading\n'), /no contact line/);
 
 // --- links ------------------------------------------------------------------

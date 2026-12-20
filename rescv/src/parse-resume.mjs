@@ -22,6 +22,7 @@
  */
 import { marked } from 'marked';
 import { parseContact } from './contact.mjs';
+import { trimHref } from './links.mjs';
 import { inline } from './inline.mjs';
 
 const SECTIONS = [
@@ -97,6 +98,7 @@ export function parseResume(md) {
     name: '',
     contact: [],
     contactExtra: [],
+    contactDropped: [],
     summary: '',
     competencies: [],
     featured: null,
@@ -166,9 +168,10 @@ export function parseResume(md) {
     if (t.type === 'paragraph') {
       // the contact line is the first paragraph, before any section heading
       if (!section && !seenContact) {
-        const { items, extra } = parseContact(t);
+        const { items, extra, dropped } = parseContact(t);
         doc.contact = items;
         doc.contactExtra = extra;
+        doc.contactDropped = dropped;
         seenContact = true;
         continue;
       }
@@ -199,7 +202,7 @@ export function parseResume(md) {
         linksSeen.add(doc.featured);
         doc.featured.links = t.tokens
           .filter((x) => x.type === 'link')
-          .map((x) => ({ label: x.text, url: x.href }));
+          .map((x) => ({ label: x.text, url: trimHref(x.href) }));
       } else if (section === 'experience' && entry) {
         // one meta line per entry; a stray prose paragraph would overwrite it
         if (metaSeen.has(entry)) {

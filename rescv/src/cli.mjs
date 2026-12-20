@@ -48,12 +48,22 @@ function reportExtra(extra) {
   }
 }
 
+/** Text in the contact line that is neither an item nor a separator. */
+function reportDropped(dropped) {
+  for (const text of dropped) {
+    console.warn(
+      `note: "${text}" in the contact line was left out of the header, which prints a bold ` +
+        `location and links only. Put it inside the bold location, or remove it.`,
+    );
+  }
+}
+
 function warnRelative(html) {
   const n = countRelative(html);
   if (n) {
     console.warn(
-      `note: ${n} root-relative link${n === 1 ? '' : 's'} could not be made absolute and ` +
-        `will be dead in the PDF. Write them as full URLs.`,
+      `note: ${n} link${n === 1 ? ' is not a full URL' : 's are not full URLs'} and ` +
+        `will be dead in the PDF. Write ${n === 1 ? 'it as a full URL' : 'them as full URLs'}.`,
     );
   }
 }
@@ -75,6 +85,7 @@ async function main() {
     const doc = parseResume(md);
     if (!doc.name) throw new Error(`${input}: no "# Name" heading found — is this a resume?`);
     reportExtra(doc.contactExtra);
+    reportDropped(doc.contactDropped);
 
     warnRelative(renderResume(doc));
 
@@ -104,12 +115,14 @@ async function main() {
   // a letter can take its header from the resume it ships with, so the pair
   // carries the same contact line without depending on both files agreeing
   if (contact) {
-    const { items, extra } = contactFromMarkdown(await readFile(contact, 'utf8'));
+    const { items, extra, dropped } = contactFromMarkdown(await readFile(contact, 'utf8'));
     doc.contact = items;
     doc.contactExtra = extra;
+    doc.contactDropped = dropped;
   }
 
   reportExtra(doc.contactExtra);
+  reportDropped(doc.contactDropped);
   warnRelative(renderLetter(doc));
 
   const { pages, bytes, size } = await renderFitted({
