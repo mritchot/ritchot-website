@@ -50,14 +50,40 @@ const PLACES = {
 };
 
 /** A block no branch takes would vanish from the PDF with a zero exit, the
- *  same silent loss parseLetter refuses; this names it instead. */
-function unsupported(t, section) {
+ *  same silent loss parseLetter refuses; this names it instead, with `fix`
+ *  when one applies. */
+function unsupported(t, section, fix = '') {
   const kind = t.type === 'heading' ? `${'#'.repeat(t.depth)} heading` : t.type;
   return new Error(
     `unsupported ${kind} block in ${PLACES[section ?? 'header']} — it would be dropped ` +
-      `from the PDF silently.\n  ${(t.raw ?? '').trim().slice(0, 80)}`,
+      `from the PDF silently.${fix ? ` ${fix}` : ''}\n  ${(t.raw ?? '').trim().slice(0, 80)}`,
   );
 }
+
+/** The character references a links line uses as separators, by name and by
+ *  code point: middot, bull, ndash, mdash, nbsp and amp. marked decodes most
+ *  numeric references before the check below sees them. */
+const SEPARATOR_NAMES = new Set(['middot', 'bull', 'ndash', 'mdash', 'nbsp', 'amp']);
+const SEPARATOR_CODES = new Set([0xb7, 0x2022, 0x2013, 0x2014, 0xa0, 0x26]);
+const REFERENCE = /&(?:#(\d+)|#[xX]([\da-fA-F]+)|(\w+));/g;
+const separatorRef = (ref, dec, hex, name) =>
+  (name === undefined
+    ? SEPARATOR_CODES.has(dec === undefined ? parseInt(hex, 16) : Number(dec))
+    : SEPARATOR_NAMES.has(name))
+    ? ''
+    : ref;
+
+/** The links line keeps only its links, so anything between them must be a
+ *  separator: text of punctuation, symbols, spaces and the references above,
+ *  or a line break. Any other reference keeps its letters or digits and fails. */
+const linksOnly = (tokens) =>
+  tokens.every(
+    (x) =>
+      x.type === 'link' ||
+      x.type === 'br' ||
+      ((x.type === 'text' || x.type === 'escape') &&
+        /^[\s\p{P}\p{S}]*$/u.test(x.text.replace(REFERENCE, separatorRef))),
+  );
 
 /** Unwraps a fragment written entirely as one markdown link. */
 function unlink(fragment) {
@@ -84,6 +110,7 @@ export function parseResume(md) {
   let group = null;
   let seenContact = false;
   const metaSeen = new WeakSet();
+  const linksSeen = new WeakSet();
   const singleSeen = new Set();
 
   for (const t of marked.lexer(md)) {
@@ -109,6 +136,13 @@ export function parseResume(md) {
       entry = null;
       group = null;
       if (section === 'featured') {
+        // the resume carries one; a second would replace the first
+        if (doc.featured) {
+          throw new Error(
+            `a second "## ${t.text.trim()}" section — it would replace the first in the PDF ` +
+              `silently. Keep one Featured Project section.`,
+          );
+        }
         const title = t.text.split(/\s+[—–-]\s+/).slice(1).join(' — ').trim();
         doc.featured = { title, links: [], bullets: [] };
       }
@@ -154,6 +188,15 @@ export function parseResume(md) {
         if (section === 'summary') doc.summary = inline(t.text);
         else doc.competencies = t.text.split('|').map((c) => inline(c));
       } else if (section === 'featured' && /\[.+\]\(.+\)/.test(t.text)) {
+        // prose beside the links, or links inside emphasis, would vanish
+        if (!linksOnly(t.tokens)) {
+          throw unsupported(t, section, 'Put the links on a line of their own, with only separators such as " · " between them.');
+        }
+        // one links line per section; a second would replace the first
+        if (linksSeen.has(doc.featured)) {
+          throw unsupported(t, section, 'A second links line would replace the first. Put every link on one line.');
+        }
+        linksSeen.add(doc.featured);
         doc.featured.links = t.tokens
           .filter((x) => x.type === 'link')
           .map((x) => ({ label: x.text, url: x.href }));

@@ -27,6 +27,9 @@
     "astro": "^7.4.14",
     "shiki": "^4.3.1"
   },
+  "overrides": {
+    "css-what": "^8.1.0"
+  },
   "devDependencies": {
     "@astrojs/check": "^0.9.10",
     "@cloudflare/workers-types": "^5.20260907.1",

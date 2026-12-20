@@ -63,6 +63,7 @@ const dashboard = {
   zoneLabel: 'Singapore (UTC+08:00)',
   offsetSec: 8 * 3600,
   visitors: [],
+  capped: false,
 };
 
 // 2026-09-07 21:04 in Singapore
@@ -558,6 +559,17 @@ test('the crawler rule: the note counts what it left out and links to the rule u
   assert.match(html, /<p>A visitor-day with three page views within 3 seconds is considered a crawler, and its views and downloads are left out\.<\/p>/);
   assert.doesNotMatch(html, /In this range the rule left out/);
   assertCspClean(html);
+});
+
+test('the trail cap: the head says when the period reached it, and nothing else changes', () => {
+  const sentence = 'Figures count only the newest 50,000 views and downloads in this period.';
+  const capped = render({ ...dashboard, capped: true });
+  assert.ok(capped.includes(`<div class="blk span head"><h1>Stats</h1><p class="note label"><span>As of Sep 7, 21:04</span><span>${sentence}</span></p></div>`));
+  assert.equal(capped.split(sentence).length, 2);
+  assertCspClean(capped);
+  const uncapped = render(dashboard);
+  assert.ok(!uncapped.includes('Figures count'));
+  assert.equal(capped.replace(`<span>${sentence}</span>`, ''), uncapped);
 });
 
 test('visitorList: one ledger row per visitor-day, steps in order, every field escaped', () => {

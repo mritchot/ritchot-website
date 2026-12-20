@@ -18,7 +18,7 @@ import { renderLetter } from '../src/template-letter.mjs';
 import { renderFitted, PAGE, LETTER_SIZES, RESUME_SIZES } from '../src/pdf.mjs';
 import { countMarkerAnnotations, fittingPick } from '../../scripts/lib/page-balance.mjs';
 import { contactFromMarkdown } from '../src/contact.mjs';
-import { absolutize, countRelative, siteBase } from '../src/links.mjs';
+import { absolutize, allowedHref, countRelative, siteBase } from '../src/links.mjs';
 import { args } from '../src/cli.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -147,6 +147,45 @@ throws(
   /unsupported paragraph block in the header/,
 );
 
+const featuredLinks = (line) => parseResume(`${head}\n## Featured Project — P\n\n- a bullet\n\n${line}\n`).featured.links;
+throws(
+  'resume: Featured Project prose beside a link refused',
+  () => featuredLinks('Live at [the site](https://example.org/p), with notes.'),
+  /^unsupported paragraph block in the Featured Project section.* Put the links on a line of their own/,
+);
+throws(
+  'resume: Featured Project links inside emphasis refused',
+  () => featuredLinks('*[A](https://example.org/a) · [B](https://example.org/b)*'),
+  /^unsupported paragraph block in the Featured Project section.* Put the links on a line of their own/,
+);
+for (const sep of [' · ', ' | ', ' \\| ', ' &middot; ', ', ', '  \n']) {
+  const links = featuredLinks(`[A](https://example.org/a)${sep}[B](https://example.org/b)`);
+  check(`resume: Featured Project links line with ${JSON.stringify(sep)} parses`, links.length === 2 && links[1].url === 'https://example.org/b');
+}
+throws(
+  'resume: a second Featured Project links line refused',
+  () => featuredLinks('[A](https://example.org/a) · [B](https://example.org/b)\n\n[C](https://example.org/c)'),
+  /^unsupported paragraph block in the Featured Project section.* A second links line would replace the first\. Put every link on one line\./,
+);
+throws(
+  'resume: a second Featured Project section refused',
+  () => parseResume(`${head}\n## Featured Project — One\n\n- a\n\n## Featured Project — Two\n\n- b\n`),
+  /^a second "## Featured Project — Two" section/,
+);
+// separator references: the six a links line uses, by name or by number
+for (const ref of ['&bull;', '&ndash;', '&mdash;', '&nbsp;', '&amp;', '&#183;', '&#xB7;', '&#x2022;', '&#8212;', '&#38;', '&#000000000183;']) {
+  const links = featuredLinks(`[A](https://example.org/a) ${ref} [B](https://example.org/b)`);
+  check(`resume: Featured Project links line with ${ref} parses`, links.length === 2);
+}
+// prose written as a reference would vanish with the separators
+for (const ref of ['&prose;', '&TODO;', '&MIDDOT;', '&#65;', '&#x;', '&#000000000065;']) {
+  throws(
+    `resume: Featured Project links line with ${ref} refused`,
+    () => featuredLinks(`[A](https://example.org/a) ${ref} [B](https://example.org/b)`),
+    /^unsupported paragraph block in the Featured Project section/,
+  );
+}
+
 const piped = parseResume(
   `${contactDoc('**L** | [e](mailto:e@x.y)')}\n## Experience\n\n### Role\n\n**[Org](https://maps.example.org/a|b)** | Jan 2020 | City\n`,
 ).experience[0];
@@ -177,6 +216,12 @@ check(
 const rawBlock = 'a <kbd><b/x>c</b/x> <code>d<e</code>';
 const rawBlockText = 'a &lt;kbd&gt;&lt;b/x&gt;c&lt;/b/x&gt; &lt;code&gt;d&lt;e&lt;/code&gt;';
 check('resume: text after a raw-block tag prints as text', summaryOf(rawBlock) === rawBlockText, summaryOf(rawBlock));
+// an image would print as a broken-image icon, or load from the disk or the network
+const noImage = /^unsupported image — the PDF carries no images\. Remove it, or write what it shows as text\.\n {2}!\[/;
+for (const image of ['![a](file:///etc/hosts)', '![a](https://example.org/p.png)', '![](data:image/png;base64,AA==)', '[![a](p.png)](https://example.org)']) {
+  throws(`resume: image ${image} refused`, () => summaryOf(`x ${image} y`), noImage);
+}
+throws('letter: an image in the body refused', () => parseLetter(`${head}\nSee ![a](file:///p.png).\n\nBye,\nN\n`), noImage);
 check(
   'resume: a certification year is escaped',
   renderResume(parseResume(certDoc('- **A** — X • 20<21'))).includes('<span class="cyear">20&lt;21</span>'),
@@ -220,6 +265,100 @@ check(
 );
 check('links: countRelative counts root-relative hrefs', countRelative('<a href="/a">1</a><a href="https://x/b">2</a>') === 1);
 check('links: siteBase without a site link is null', siteBase([{ icon: 'envelope', url: 'mailto:x@y.z' }]) === null);
+// a site link that is not http or https gives no base: root-relative links stay relative for the CLI to report
+const leavesRelative = (render) => {
+  try {
+    return countRelative(render()) === 1;
+  } catch {
+    return false;
+  }
+};
+for (const site of ['ftp://example.org', 'wss://example.org/', 'data://example.org/x', 'javascript://example.org/']) {
+  const siteHead = contactDoc(`**L** | [e](mailto:e@example.org) | [site](${site})`);
+  const items = parseResume(siteHead).contact;
+  check(`links: a ${site} site link gives no base`, items.some((c) => c.icon === 'globe') && siteBase(items) === null);
+  check(
+    `links: a ${site} site link leaves /x relative in the resume`,
+    leavesRelative(() => renderResume(parseResume(`${siteHead}\n## Summary\n\n[x](/x)\n`))),
+  );
+  check(
+    `links: a ${site} site link leaves /x relative in the letter`,
+    leavesRelative(() => renderLetter(parseLetter(`${siteHead}\nSee [x](/x).\n\nBye,\nN\n`))),
+  );
+}
+
+// --- link schemes -----------------------------------------------------------
+
+// no parentheses, so the ### heading's [text](url) form can carry each target;
+// the URL parser trims only C0 controls and spaces, so EDGES alone refuses the
+// no-break space (U+00A0) and the C1 control (U+0085) targets
+const BLOCKED = [
+  'javascript:x',
+  'JaVaScRiPt:x',
+  'java\tscript:x',
+  ' javascript:x',
+  '\u00a0javascript:x',
+  '\u0085javascript:x',
+  'data:text/html,x',
+  'vbscript:x',
+  'file:///etc/hosts',
+];
+const ALLOWED = ['http://example.org/a', 'https://example.org/a', 'mailto:x@example.org', 'tel:+6560000000'];
+const shown = (target) =>
+  JSON.stringify(target).replace(/[\u007f-\u00a0]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
+const anchors = (html) => (html.match(/<a\b/g) ?? []).length;
+const linkLine = (target) => `[View it](<${target}>)`;
+const featuredDoc = (line) => `${head}\n## Featured Project — P\n\n- a bullet\n\n${line}\n`;
+const roleDoc = (target) => `${head}\n## Experience\n\n### [Role](${target})\n\n**Org** | 2020 | City\n`;
+for (const target of BLOCKED) {
+  check(`schemes: ${shown(target)} refused`, !allowedHref(target));
+  check(`schemes: ${shown(target)} inline link prints its text`, summaryOf(`a [c](<${target}>) b`) === 'a c b', summaryOf(`a [c](<${target}>) b`));
+  check(
+    `schemes: ${shown(target)} featured link prints its text`,
+    renderResume(parseResume(featuredDoc(linkLine(target)))).includes('<p class="featured-links"><span>View it</span></p>'),
+  );
+  const role = renderResume(parseResume(roleDoc(target)));
+  check(`schemes: ${shown(target)} heading link prints its text`, role.includes('<h3>Role</h3>') && !role.includes('class="doc"'));
+}
+for (const target of ALLOWED) {
+  check(`schemes: ${shown(target)} allowed`, allowedHref(target));
+  check(`schemes: ${shown(target)} inline link keeps its anchor`, summaryOf(`[c](${target})`) === `<a href="${target}">c</a>`);
+  check(
+    `schemes: ${shown(target)} featured link keeps its anchor`,
+    renderResume(parseResume(featuredDoc(linkLine(target)))).includes(`<a href="${target}">View it ↗</a>`),
+  );
+  check(`schemes: ${shown(target)} heading link keeps its anchor`, renderResume(parseResume(roleDoc(target))).includes(`<a class="doc" href="${target}">Role</a>`));
+}
+// relative and scheme-less targets render as they always have
+for (const target of ['/docs/a.pdf', 'example.org/a', '#part', '//example.org/a', 'a?b=c:d']) {
+  check(`schemes: relative ${shown(target)} kept`, allowedHref(target) && summaryOf(`[c](${target})`) === `<a href="${target}">c</a>`);
+}
+// marked writes an href's character references for the reader to decode
+for (const target of ['javascript&colon;x', 'javascript&#58;x', 'javascript&#x3A;x', 'java&Tab;script:x', 'java&#9;script:x', '&fjlig;:x', 'f&fjlig;oo:x']) {
+  check(`schemes: ${shown(target)} decodes to a refused target`, summaryOf(`[c](${target})`) === 'c', summaryOf(`[c](${target})`));
+}
+check('schemes: a reference after an allowed scheme stays as marked wrote it', summaryOf('[c](https://example.org/?a=1&amp;b=2)') === '<a href="https://example.org/?a=1&amp;b=2">c</a>');
+check('schemes: an autolink with a refused scheme prints its text', summaryOf('<javascript:x>') === 'javascript:x', summaryOf('<javascript:x>'));
+check('schemes: emphasis in a refused link survives', summaryOf('[*c*](javascript:x)') === '<em>c</em>');
+// the contact line: a refused target with a recognized host prints its label
+const contactLinks = renderResume(
+  parseResume(
+    contactDoc(
+      '**L** | [e](mailto:e@example.org) | [LinkedIn](javascript://www.linkedin.com/%0Ax) | ' +
+        '[GitHub](JaVaScRiPt://github.com/x) | [site](data://example.org/x)',
+    ),
+  ),
+);
+check(
+  'schemes: contact links with refused schemes print their labels',
+  anchors(contactLinks) === 1 && /<\/svg>LinkedIn<\/span>/.test(contactLinks) && /<\/svg>GitHub<\/span>/.test(contactLinks),
+);
+const letterLinks = parseLetter(`${head}\nSee [c](JaVaScRiPt:x) and [d](https://example.org/d).\n\nBye,\nN\n`).body[0];
+check(
+  'schemes: a letter body link with a refused scheme prints its text',
+  letterLinks === 'See c and <a href="https://example.org/d">d</a>.',
+  letterLinks,
+);
 
 // --- CLI argument handling --------------------------------------------------
 

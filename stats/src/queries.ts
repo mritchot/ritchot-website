@@ -6,8 +6,8 @@ import { addDays, dayInZone, dayStartTs, days, groupVisitors, hours, months, utc
 export const VISITOR_LIMIT = 100;
 
 /** The most trail rows one load reads, newest first. Normal traffic stays
- *  far below it. A period that reaches it logs a warning, and its oldest
- *  rows are left out of every figure. */
+ *  far below it. A period that reaches it logs a warning, its oldest rows
+ *  are left out of every figure, and the dashboard and digest say so. */
 export const TRAIL_LIMIT = 50_000;
 
 export function periodFor(
@@ -156,7 +156,8 @@ export async function loadDashboard(
   const rows = <T>(name: string): T[] => (results[names.indexOf(name)]?.results ?? []) as T[];
   const at = rows<RawSplit & { firstDay: string | null; courseFirstDay: string | null; mainFirstDay: string | null }>('allTime')[0];
   const trailRows = rows<TrailRow>('trail');
-  if (trailRows.length >= TRAIL_LIMIT) {
+  const capped = trailRows.length >= TRAIL_LIMIT;
+  if (capped) {
     console.warn(`stats: the period holds ${TRAIL_LIMIT} or more trail rows; only the newest ${TRAIL_LIMIT} are counted`);
   }
   const agg = aggregate(
@@ -208,6 +209,7 @@ export async function loadDashboard(
     zoneLabel,
     offsetSec: offset,
     visitors: groupVisitors(agg.sorted, VISITOR_LIMIT),
+    capped,
   };
 }
 

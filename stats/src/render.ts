@@ -1,4 +1,4 @@
-import { BURST_SEC } from './queries.ts';
+import { BURST_SEC, TRAIL_LIMIT } from './queries.ts';
 import { COURSE_PREFIX, isCourse, pathLabel } from './sections.ts';
 import type {
   AudienceRow,
@@ -22,6 +22,10 @@ export type Tz = 'utc' | 'local';
 const r1 = (n: number): string => (Math.round(n * 10) / 10).toString();
 
 const EMPTY = '<p class="empty">Nothing in this range.</p>';
+
+/** Shown, on the dashboard and in the digest, when the period reached the
+ *  trail cap. */
+export const CAPPED = `Figures count only the newest ${fmt(TRAIL_LIMIT)} views and downloads in this period.`;
 
 /** Rows in each ranked table before the rest fold into a disclosure. */
 const TOP = 10;
@@ -727,7 +731,7 @@ export function renderDashboard(
 </div>
 </header>
 <main id="main" class="leaf">
-<div class="blk span head"><h1>Stats</h1>${noteLines(asOf)}</div>
+<div class="blk span head"><h1>Stats</h1>${noteLines(asOf, ...(d.capped ? [CAPPED] : []))}</div>
 <div class="rail-area"><aside class="rail" aria-label="Range and contents">
 <p class="range label">${esc(rangeLabel)}</p>
 <p class="zone label">${zone}</p>

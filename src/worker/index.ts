@@ -29,7 +29,7 @@ import {
   type Kind,
 } from './lib.ts';
 import { SCHEMA } from './schema.ts';
-import { handleSubscribe, limitKey } from './subscribe.ts';
+import { handleSubscribe, limitKey, readerAddress } from './subscribe.ts';
 
 interface Env {
   ASSETS: Fetcher;
@@ -104,8 +104,10 @@ async function hit(request: Request, url: URL, env: Env, ctx: ExecutionContext):
     // Per-reader limit, keyed as /api/subscribe keys its own. Without the
     // binding every report goes on; a refusal or a limiter error is a
     // rejected report, so the body is never read and the assets never asked.
+    // The visitor hash still takes CF-Connecting-IP as sent.
     const ip = request.headers.get('cf-connecting-ip') ?? '';
-    if (env.HIT_LIMIT && !(await env.HIT_LIMIT.limit({ key: limitKey(ip) })).success) return done;
+    const key = limitKey(readerAddress(request.headers));
+    if (env.HIT_LIMIT && !(await env.HIT_LIMIT.limit({ key })).success) return done;
     // A chunked body declares no length, so the read is counted too. A body
     // over the cap, or a stream that fails, is a rejected report.
     const body = await readCapped(request, HIT_MAX_BODY);
