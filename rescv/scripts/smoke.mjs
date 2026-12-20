@@ -147,6 +147,22 @@ throws(
   /unsupported paragraph block in the header/,
 );
 
+const featuredLinks = (line) => parseResume(`${head}\n## Featured Project — P\n\n- a bullet\n\n${line}\n`).featured.links;
+throws(
+  'resume: Featured Project prose beside a link refused',
+  () => featuredLinks('Live at [the site](https://example.org/p), with notes.'),
+  /^unsupported paragraph block in the Featured Project section.* Put the links on a line of their own/,
+);
+throws(
+  'resume: Featured Project links inside emphasis refused',
+  () => featuredLinks('*[A](https://example.org/a) · [B](https://example.org/b)*'),
+  /^unsupported paragraph block in the Featured Project section.* Put the links on a line of their own/,
+);
+for (const sep of [' · ', ' | ', ' \\| ', ' &middot; ', ', ', '  \n']) {
+  const links = featuredLinks(`[A](https://example.org/a)${sep}[B](https://example.org/b)`);
+  check(`resume: Featured Project links line with ${JSON.stringify(sep)} parses`, links.length === 2 && links[1].url === 'https://example.org/b');
+}
+
 const piped = parseResume(
   `${contactDoc('**L** | [e](mailto:e@x.y)')}\n## Experience\n\n### Role\n\n**[Org](https://maps.example.org/a|b)** | Jan 2020 | City\n`,
 ).experience[0];

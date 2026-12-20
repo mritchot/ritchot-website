@@ -50,14 +50,26 @@ const PLACES = {
 };
 
 /** A block no branch takes would vanish from the PDF with a zero exit, the
- *  same silent loss parseLetter refuses; this names it instead. */
-function unsupported(t, section) {
+ *  same silent loss parseLetter refuses; this names it instead, with `fix`
+ *  when one applies. */
+function unsupported(t, section, fix = '') {
   const kind = t.type === 'heading' ? `${'#'.repeat(t.depth)} heading` : t.type;
   return new Error(
     `unsupported ${kind} block in ${PLACES[section ?? 'header']} — it would be dropped ` +
-      `from the PDF silently.\n  ${(t.raw ?? '').trim().slice(0, 80)}`,
+      `from the PDF silently.${fix ? ` ${fix}` : ''}\n  ${(t.raw ?? '').trim().slice(0, 80)}`,
   );
 }
+
+/** The links line keeps only its links, so anything between them must be a
+ *  separator: text of punctuation, symbols, spaces and character references
+ *  such as `&middot;`, or a line break. */
+const linksOnly = (tokens) =>
+  tokens.every(
+    (x) =>
+      x.type === 'link' ||
+      x.type === 'br' ||
+      ((x.type === 'text' || x.type === 'escape') && /^(?:[\s\p{P}\p{S}]|&#?\w+;)*$/u.test(x.text)),
+  );
 
 /** Unwraps a fragment written entirely as one markdown link. */
 function unlink(fragment) {
@@ -154,6 +166,10 @@ export function parseResume(md) {
         if (section === 'summary') doc.summary = inline(t.text);
         else doc.competencies = t.text.split('|').map((c) => inline(c));
       } else if (section === 'featured' && /\[.+\]\(.+\)/.test(t.text)) {
+        // prose beside the links, or links inside emphasis, would vanish
+        if (!linksOnly(t.tokens)) {
+          throw unsupported(t, section, 'Put the links on a line of their own, with only separators such as " · " between them.');
+        }
         doc.featured.links = t.tokens
           .filter((x) => x.type === 'link')
           .map((x) => ({ label: x.text, url: x.href }));
