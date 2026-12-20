@@ -78,7 +78,7 @@ function certifications(groups) {
         .map(
           (c) => `<li><span class="cname">${c.name}</span>` +
             `<span class="csep" aria-hidden="true"> — </span><span class="cissuer">${c.issuer}</span>` +
-            `<span class="csep" aria-hidden="true"> · </span><span class="cyear">${c.year}</span></li>`,
+            `<span class="csep" aria-hidden="true"> · </span><span class="cyear">${esc(c.year)}</span></li>`,
         )
         .join('');
       const title = g.group ? `<h3>${g.group}</h3>` : '';

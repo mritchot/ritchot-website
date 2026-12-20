@@ -22,13 +22,14 @@ import {
   isStaleChrome,
   normalizePath,
   parseHit,
+  readCapped,
   referrerHost,
   utcDay,
   visitorHash,
   type Kind,
 } from './lib.ts';
 import { SCHEMA } from './schema.ts';
-import { handleSubscribe } from './subscribe.ts';
+import { handleSubscribe, limitKey } from './subscribe.ts';
 
 interface Env {
   ASSETS: Fetcher;
@@ -38,6 +39,9 @@ interface Env {
   SITE_HOST?: string;
   BUTTONDOWN_API_KEY?: string;
   SUBSCRIBE_LIMIT?: RateLimit;
+  SUBSCRIBE_ALL_LIMIT?: RateLimit;
+  /** Per reader, keyed by limitKey(), and counted per Cloudflare location. */
+  HIT_LIMIT?: RateLimit;
 }
 
 interface Row {
@@ -74,6 +78,8 @@ export default {
 } satisfies ExportedHandler<Env>;
 
 const HIT_HEADERS = { 'cache-control': 'no-store', 'x-robots-tag': 'noindex' };
+/** The largest beacon body /hit reads, in bytes. */
+const HIT_MAX_BODY = 4096;
 
 /** Records one page view from the page's beacon. Always answers 204, so a
  *  rejected report looks the same as a counted one. */
@@ -91,28 +97,46 @@ async function hit(request: Request, url: URL, env: Env, ctx: ExecutionContext):
     const origin = request.headers.get('origin');
     if (site ? site !== 'same-origin' : /Chrome\/|Firefox\//.test(ua ?? '')) return done;
     if (origin && origin !== url.origin) return done;
-    if (Number(request.headers.get('content-length') ?? 0) > 4096) return done;
+    if (Number(request.headers.get('content-length') ?? 0) > HIT_MAX_BODY) return done;
     const cf = request.cf as { country?: unknown; asOrganization?: unknown } | undefined;
     const now = new Date();
     if (isBot(ua, request.headers.get('sec-ch-ua')) || isHosting(cf?.asOrganization) || isStaleChrome(ua ?? '', now)) return done;
-    const report = parseHit(await request.text());
+    // Per-reader limit, keyed as /api/subscribe keys its own. Without the
+    // binding every report goes on; a refusal or a limiter error is a
+    // rejected report, so the body is never read and the assets never asked.
+    const ip = request.headers.get('cf-connecting-ip') ?? '';
+    if (env.HIT_LIMIT && !(await env.HIT_LIMIT.limit({ key: limitKey(ip) })).success) return done;
+    // A chunked body declares no length, so the read is counted too. A body
+    // over the cap, or a stream that fails, is a rejected report.
+    const body = await readCapped(request, HIT_MAX_BODY);
+    if (!body) return done;
+    const report = parseHit(new TextDecoder().decode(body));
     if (!report) return done;
     // Count only real pages: a course path must name a route of the app, whose
     // hash never reaches a server, and a site path must serve HTML from the assets.
-    const isPage = isCoursePath(report.path)
-      ? isCourseView(report.path)
-      : await servesHtml(env.ASSETS, new URL(report.path, url.origin));
-    if (!isPage) return done;
+    let path: string;
+    if (isCoursePath(report.path)) {
+      if (!isCourseView(report.path)) return done;
+      path = report.path;
+    } else {
+      // A path with dot segments or a backslash resolves to another path, or
+      // another host, than the one sent; only a path that is already its own
+      // resolution, and that the assets serve without a redirect, counts, so
+      // the stored path is the page that was checked.
+      const target = new URL(report.path, url.origin);
+      if (target.origin !== url.origin || target.pathname !== report.path) return done;
+      if (!(await servesHtml(env.ASSETS, target))) return done;
+      path = target.pathname;
+    }
     const row: Row = {
       ts: Math.floor(now.valueOf() / 1000),
       day: utcDay(now),
       kind: 'page',
-      path: normalizePath(report.path),
+      path: normalizePath(path),
       referrer: referrerHost(report.referrer, host),
       browser: browserOf(ua, request.headers.get('sec-ch-ua')),
       country: typeof cf?.country === 'string' ? cf.country : null,
     };
-    const ip = request.headers.get('cf-connecting-ip') ?? '';
     ctx.waitUntil(write(env.STATS, env.VISITOR_SALT, row, ip, ua ?? ''));
   } catch {
     // Counting never affects the page.
@@ -120,8 +144,11 @@ async function hit(request: Request, url: URL, env: Env, ctx: ExecutionContext):
   return done;
 }
 
+/** Whether the assets answer `url` itself with HTML. A redirect is not a
+ *  page: the assets send /about, /about/index.html and other aliases to
+ *  /about/ with a 307, which a followed fetch would count under the alias. */
 async function servesHtml(assets: Fetcher, url: URL): Promise<boolean> {
-  const page = await assets.fetch(new Request(url));
+  const page = await assets.fetch(new Request(url, { redirect: 'manual' }));
   const isHtml = page.status === 200 && /^text\/html\b/i.test(page.headers.get('content-type') ?? '');
   await page.body?.cancel();
   return isHtml;

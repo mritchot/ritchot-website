@@ -7,6 +7,7 @@ import '../../scripts/lib/ensure-node22.mjs';
 import { readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
+import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { PDFDocument } from 'pdf-lib';
@@ -124,6 +125,28 @@ throws(
   /extra paragraph under Summary/,
 );
 
+const head = contactDoc('**L** | [e](mailto:e@x.y)');
+throws(
+  'resume: a block no section takes is refused, not dropped',
+  () => parseResume(`${head}\n## Summary\n\nText.\n\n> a quote\n`),
+  /unsupported blockquote block in the Summary section/,
+);
+throws(
+  'resume: a ### heading outside Experience and Education refused',
+  () => parseResume(`${head}\n## Certifications\n\n### Group\n\n- **A** — X • 2020\n`),
+  /unsupported ### heading block in the Certifications section/,
+);
+throws(
+  'resume: an Experience paragraph before any ### entry refused',
+  () => parseResume(`${head}\n## Experience\n\n**Org** | 2020 | City\n`),
+  /unsupported paragraph block in the Experience section/,
+);
+throws(
+  'resume: a second paragraph before the first section refused',
+  () => parseResume(`${head}\nStray prose.\n\n## Summary\n\nText.\n`),
+  /unsupported paragraph block in the header/,
+);
+
 const piped = parseResume(
   `${contactDoc('**L** | [e](mailto:e@x.y)')}\n## Experience\n\n### Role\n\n**[Org](https://maps.example.org/a|b)** | Jan 2020 | City\n`,
 ).experience[0];
@@ -136,6 +159,27 @@ check(
       `${contactDoc('**L** | [e](mailto:e@x.y)')}\n## Experience\n\n### Role\n\n**Org** | 2020 | Co <founder>\n`,
     ),
   ).includes('Co &lt;founder&gt;'),
+);
+
+const summaryOf = (text) => parseResume(`${contactDoc('**L** | [e](mailto:e@x.y)')}\n## Summary\n\n${text}\n`).summary;
+check(
+  'resume: inline HTML prints as text',
+  summaryOf('x <img src="https://example.org/p.png"> y') === 'x &lt;img src="https://example.org/p.png"&gt; y',
+  summaryOf('x <img src="https://example.org/p.png"> y'),
+);
+check(
+  'resume: emphasis, links and code still render',
+  summaryOf('*a* **b** [c](https://example.org/c) `d<e`') ===
+    '<em>a</em> <strong>b</strong> <a href="https://example.org/c">c</a> <code>d&lt;e</code>',
+  summaryOf('*a* **b** [c](https://example.org/c) `d<e`'),
+);
+// marked prints text after <pre>, <code>, <kbd> or <script> raw unless inline() escapes it
+const rawBlock = 'a <kbd><b/x>c</b/x> <code>d<e</code>';
+const rawBlockText = 'a &lt;kbd&gt;&lt;b/x&gt;c&lt;/b/x&gt; &lt;code&gt;d&lt;e&lt;/code&gt;';
+check('resume: text after a raw-block tag prints as text', summaryOf(rawBlock) === rawBlockText, summaryOf(rawBlock));
+check(
+  'resume: a certification year is escaped',
+  renderResume(parseResume(certDoc('- **A** — X • 20<21'))).includes('<span class="cyear">20&lt;21</span>'),
 );
 
 // --- contact line -----------------------------------------------------------
@@ -218,6 +262,13 @@ check(
     .subject === '',
 );
 check(
+  'letter: inline HTML in the body prints as text',
+  parseLetter('# N\n\n**L** | [e](mailto:e@x.y)\n\nDear X, <b>hi</b> <!-- c -->\n\nBye,\nN\n').body[0] ===
+    'Dear X, &lt;b&gt;hi&lt;/b&gt; &lt;!-- c --&gt;',
+);
+const letterBody = (text) => parseLetter(`# N\n\n**L** | [e](mailto:e@x.y)\n\n${text}\n\nBye,\nN\n`).body[0];
+check('letter: text after a raw-block tag prints as text', letterBody(rawBlock) === rawBlockText, letterBody(rawBlock));
+check(
   'letter: root-relative body links resolve against the site',
   renderLetter(
     parseLetter(
@@ -253,6 +304,28 @@ const l = await renderFitted({
 });
 check('letter: exactly one page', l.pages === 1, `${l.pages}`);
 check('letter: fitted to a size in range', LETTER_SIZES.includes(l.size), `${l.size}pt`);
+
+// the render reaches no network: an http resource in the document is aborted
+const hits = [];
+const server = createServer((req, res) => {
+  hits.push(req.url);
+  res.writeHead(204).end();
+});
+await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
+const img = `<img src="http://127.0.0.1:${server.address().port}/p.png" alt="">`;
+try {
+  await renderFitted({
+    build: (rootSize) => renderLetter(letter, { rootSize }).replace('</article>', `${img}</article>`),
+    sizes: [LETTER_SIZES[0]],
+    out: join(root, 'out/test-offline.pdf'),
+    maxPages: 1,
+    title: 'test',
+    page: PAGE.letter,
+  });
+} finally {
+  server.close();
+}
+check('network: a render sends no http request', hits.length === 0, `${hits.length} request(s)`);
 
 // the shipped artifacts must carry no measurement markers
 for (const name of ['test-resume.pdf', 'test-letter.pdf']) {

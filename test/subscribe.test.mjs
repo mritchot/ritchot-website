@@ -137,6 +137,51 @@ test('limiter: allowed passes through, a missing binding allows, an error falls 
   assert.deepEqual(shared.keys, ['unknown']);
 });
 
+test('site-wide limiter: one key for every reader, asked after the per-reader limit; a refusal answers 429 limited', async () => {
+  const bd = buttondown();
+  const all = limiter(false);
+  const env = { ...ENV, SUBSCRIBE_LIMIT: limiter(true), SUBSCRIBE_ALL_LIMIT: all };
+  for (const ip of [IP, '198.51.100.7', '2001:db8:1:2::9']) {
+    const res = await handleSubscribe(post({ headers: { ...SAME, 'cf-connecting-ip': ip } }), env, bd.deps);
+    assert.deepEqual(await answer(res), { status: 429, result: 'limited' }, ip);
+  }
+  assert.equal(new Set(all.keys).size, 1);
+  assert.equal(all.keys.length, 3);
+  assert.equal(bd.calls.length, 0);
+  // A per-reader refusal answers first; the site-wide limiter is never asked.
+  const unasked = limiter(true);
+  const res = await handleSubscribe(post(), { ...ENV, SUBSCRIBE_LIMIT: limiter(false), SUBSCRIBE_ALL_LIMIT: unasked }, bd.deps);
+  assert.deepEqual(await answer(res), { status: 429, result: 'limited' });
+  assert.deepEqual(unasked.keys, []);
+});
+
+test('site-wide limiter: allowed passes through, a missing binding allows, an error falls back', async () => {
+  const ok = limiter(true);
+  assert.deepEqual(await answer(await handleSubscribe(post(), { ...ENV, SUBSCRIBE_ALL_LIMIT: ok }, buttondown().deps)), { status: 200, result: 'ok' });
+  assert.equal(ok.keys.length, 1);
+  assert.deepEqual(await answer(await handleSubscribe(post(), { ...ENV, SUBSCRIBE_LIMIT: limiter(true) }, buttondown().deps)), { status: 200, result: 'ok' });
+  const bd = buttondown();
+  const broken = { ...ENV, SUBSCRIBE_ALL_LIMIT: limiter(new Error('binding failed')) };
+  assert.deepEqual(await answer(await handleSubscribe(post(), broken, bd.deps)), { status: 503, result: 'fallback' });
+  assert.equal(bd.calls.length, 0);
+});
+
+test('site-wide limiter: never asked for an empty or invalid address, asked once for a valid one', async () => {
+  const bd = buttondown();
+  const all = limiter(true);
+  const env = { ...ENV, SUBSCRIBE_LIMIT: limiter(true), SUBSCRIBE_ALL_LIMIT: all };
+  for (const email of ['', '   ', 'ab.co', 'a@b@c.co']) {
+    assert.deepEqual(await answer(await handleSubscribe(post({ email }), env, bd.deps)), { status: 400, result: 'invalid' }, email);
+  }
+  // No email field at all.
+  assert.deepEqual(await answer(await handleSubscribe(post({ body: form({ embed: '1' }) }), env, bd.deps)), { status: 400, result: 'invalid' });
+  assert.deepEqual(all.keys, []);
+  assert.equal(bd.calls.length, 0);
+  assert.deepEqual(await answer(await handleSubscribe(post(), env, bd.deps)), { status: 200, result: 'ok' });
+  assert.equal(all.keys.length, 1);
+  assert.equal(bd.calls.length, 1);
+});
+
 test('limiter key: IPv6 shares one key per /64, IPv4 keys on the full address, Buttondown gets the full address', async () => {
   const lim = limiter(true);
   const sent = [];
@@ -390,6 +435,8 @@ test('the address never reaches console output or a response body', async () => 
       [post(), {}, buttondown().deps],
       [post(), { ...ENV, SUBSCRIBE_LIMIT: limiter(false) }, buttondown().deps],
       [post(), { ...ENV, SUBSCRIBE_LIMIT: limiter(new Error(ADDRESS)) }, buttondown().deps],
+      [post(), { ...ENV, SUBSCRIBE_ALL_LIMIT: limiter(false) }, buttondown().deps],
+      [post(), { ...ENV, SUBSCRIBE_ALL_LIMIT: limiter(new Error(ADDRESS)) }, buttondown().deps],
       [post({ headers: { ...SAME, origin: 'https://evil.example' } }), ENV, buttondown().deps],
       [post({ email: `${ADDRESS}@` }), ENV, buttondown().deps],
       [post(), ENV, buttondown(new TypeError(`fetch failed for ${ADDRESS}`)).deps],

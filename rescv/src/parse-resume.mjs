@@ -22,6 +22,7 @@
  */
 import { marked } from 'marked';
 import { parseContact } from './contact.mjs';
+import { inline } from './inline.mjs';
 
 const SECTIONS = [
   [/^summary/i, 'summary'],
@@ -33,10 +34,30 @@ const SECTIONS = [
 ];
 
 const strip = (s) => s.replace(/^\*\*|\*\*$/g, '').trim();
-const inline = (s) => marked.parseInline(s.trim());
 
 /** Splits a pipe-delimited meta line, ignoring pipes inside link targets. */
 const fields = (s) => s.split(/\|(?![^(]*\))/).map((p) => p.trim());
+
+/** Where a block sits and what that place carries, for the refusal below. */
+const PLACES = {
+  header: 'the header, which carries the # Name heading and the contact line',
+  summary: 'the Summary section, which carries one paragraph',
+  competencies: 'the Core Competencies section, which carries one pipe-separated line',
+  featured: 'the Featured Project section, which carries bullets and an optional links line',
+  experience: 'the Experience section, which carries ### Title entries, each with one meta line and bullets',
+  education: 'the Education section, which carries ### Degree entries, each with one meta line and notes',
+  certifications: 'the Certifications section, which carries bold group lines and credential bullets',
+};
+
+/** A block no branch takes would vanish from the PDF with a zero exit, the
+ *  same silent loss parseLetter refuses; this names it instead. */
+function unsupported(t, section) {
+  const kind = t.type === 'heading' ? `${'#'.repeat(t.depth)} heading` : t.type;
+  return new Error(
+    `unsupported ${kind} block in ${PLACES[section ?? 'header']} — it would be dropped ` +
+      `from the PDF silently.\n  ${(t.raw ?? '').trim().slice(0, 80)}`,
+  );
+}
 
 /** Unwraps a fragment written entirely as one markdown link. */
 function unlink(fragment) {
@@ -102,6 +123,8 @@ export function parseResume(md) {
       } else if (section === 'education') {
         entry = { degree: text, url, school: '', location: '', year: '', notes: [] };
         doc.education.push(entry);
+      } else {
+        throw unsupported(t, section);
       }
       continue;
     }
@@ -158,6 +181,8 @@ export function parseResume(md) {
       } else if (section === 'certifications') {
         group = { group: inline(strip(t.text)), items: [] };
         doc.certifications.push(group);
+      } else {
+        throw unsupported(t, section);
       }
       continue;
     }
@@ -177,8 +202,13 @@ export function parseResume(md) {
         }
         // one-arg call on purpose: `map` also passes index and array
         group.items.push(...items.map((i) => parseCert(i)));
+      } else {
+        throw unsupported(t, section);
       }
+      continue;
     }
+
+    throw unsupported(t, section);
   }
 
   return doc;

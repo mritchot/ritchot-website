@@ -69,8 +69,20 @@ test('preview drops footnote markers, whose notes stay on the site', () => {
   );
 });
 
+test('preview treats every HTML void element as closed', () => {
+  for (const v of ['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']) {
+    const html = `<div>a<${v}>b</div>\n<p>c</p>`;
+    assert.equal(preview(html), html, v);
+  }
+});
+
 test('draftPayload refuses a post with no content', () => {
   assert.throws(() => draftPayload({ ...POST, html: '' }), /no content/);
+});
+
+test('draftPayload refuses a post whose preview comes out empty', () => {
+  assert.throws(() => draftPayload({ ...POST, html: 'Text with no tags.' }), /empty preview/);
+  assert.throws(() => draftPayload({ ...POST, html: '<div>Never closed.' }), /empty preview/);
 });
 
 test('hasEmailFor finds an earlier email for the same post, ignoring deleted ones', () => {

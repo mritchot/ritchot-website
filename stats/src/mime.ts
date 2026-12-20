@@ -26,9 +26,9 @@ export function mime(m: {
   ];
   const textPart = [
     'Content-Type: text/plain; charset=utf-8',
-    'Content-Transfer-Encoding: 8bit',
+    'Content-Transfer-Encoding: base64',
     '',
-    m.text.replace(/\r?\n/g, '\r\n'),
+    base64Lines(m.text.replace(/\r?\n/g, '\r\n')),
   ];
   if (m.html === undefined) return [...head, ...textPart].join('\r\n');
   const boundary = `=_${id}`;
@@ -48,8 +48,8 @@ export function mime(m: {
   ].join('\r\n');
 }
 
-/** Base64 of the UTF-8 bytes in 76-character lines. Markup lines carry
- *  paths of any length, and SMTP caps a line at 998 bytes. */
+/** Base64 of the UTF-8 bytes in 76-character lines. Text and markup lines
+ *  carry stored paths of any length, and SMTP caps a line at 998 bytes. */
 function base64Lines(s: string): string {
   let bin = '';
   for (const b of new TextEncoder().encode(s)) bin += String.fromCharCode(b);

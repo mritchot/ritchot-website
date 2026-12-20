@@ -5,6 +5,11 @@ import { addDays, dayInZone, dayStartTs, days, groupVisitors, hours, months, utc
 /** Visitor-days the dashboard lists, newest first. */
 export const VISITOR_LIMIT = 100;
 
+/** The most trail rows one load reads, newest first. Normal traffic stays
+ *  far below it. A period that reaches it logs a warning, and its oldest
+ *  rows are left out of every figure. */
+export const TRAIL_LIMIT = 50_000;
+
 export function periodFor(
   range: RangeKey,
   today: string,
@@ -80,11 +85,11 @@ interface RawSplit {
   mainUniques: number;
 }
 
-/** Everything the dashboard shows. The trail rows carry every figure for
- *  the period, aggregated in the Worker by sections.ts; SQL adds only what
- *  lies outside the period: all-time and prior-period totals per section,
- *  the crawler rows, and the entry seeds. The weekly digest reads the same
- *  figures. */
+/** Everything the dashboard shows. The trail rows, at most TRAIL_LIMIT of
+ *  them, carry every figure for the period, aggregated in the Worker by
+ *  sections.ts; SQL adds only what lies outside the period: all-time and
+ *  prior-period totals per section, the crawler rows, and the entry seeds.
+ *  The weekly digest reads the same figures. */
 export async function loadDashboard(
   db: D1Database,
   cur: Period,
@@ -107,9 +112,16 @@ export async function loadDashboard(
     names.push(name);
     stmts.push(db.prepare(sql).bind(...args));
   };
-  // No ORDER BY: the sorter would read every row twice. sections.ts sorts.
+  // The cap bounds what the Worker holds. Its ORDER BY makes the sorter read
+  // every row twice; sections.ts sorts again in time order. id puts
+  // same-second rows in the order they were stored, the order the index
+  // gives without a sort, which sections.ts's stable sort keeps.
   const trail = within(cur, offset, "kind IN ('page', 'doc') AND crawler = 0", 1);
-  add('trail', `SELECT day, visitor, ts, kind, path, referrer, browser, country FROM views WHERE ${trail.where}`, trail.args);
+  add(
+    'trail',
+    `SELECT day, visitor, ts, kind, path, referrer, browser, country FROM views WHERE ${trail.where} ORDER BY ts DESC, id ASC LIMIT ${TRAIL_LIMIT}`,
+    trail.args,
+  );
   // A window that opens after a UTC midnight (local days, the last 24
   // hours) cuts through visitor-days. Their earlier pages that UTC day give
   // each one its entry referrer and count nowhere: at most one day of rows.
@@ -143,8 +155,12 @@ export async function loadDashboard(
   const results = await db.batch(stmts);
   const rows = <T>(name: string): T[] => (results[names.indexOf(name)]?.results ?? []) as T[];
   const at = rows<RawSplit & { firstDay: string | null; courseFirstDay: string | null; mainFirstDay: string | null }>('allTime')[0];
+  const trailRows = rows<TrailRow>('trail');
+  if (trailRows.length >= TRAIL_LIMIT) {
+    console.warn(`stats: the period holds ${TRAIL_LIMIT} or more trail rows; only the newest ${TRAIL_LIMIT} are counted`);
+  }
   const agg = aggregate(
-    rows<TrailRow>('trail'),
+    trailRows,
     unit,
     offset,
     (first) =>
@@ -276,4 +292,16 @@ export async function markAlerted(db: D1Database, paths: string[], ts: number): 
         .bind(p, ts),
     ),
   );
+}
+
+/** Days a view row is kept. */
+export const RETENTION_DAYS = 400;
+
+/** Deletes every view row older than RETENTION_DAYS before `nowSec`. No
+ *  index leads with ts, so the weekly run reads the whole table once. */
+export async function deleteOldViews(db: D1Database, nowSec: number): Promise<void> {
+  await db
+    .prepare('DELETE FROM views WHERE ts < ?1')
+    .bind(nowSec - RETENTION_DAYS * 86400)
+    .run();
 }

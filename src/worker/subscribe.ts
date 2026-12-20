@@ -7,6 +7,7 @@
  *  already on the list. The address is never logged, stored, or echoed.
  *  Workers types appear only in type positions, so the file also runs under
  *  node:test with --experimental-strip-types. */
+import { readCapped } from './lib.ts';
 
 export type Result = 'ok' | 'invalid' | 'limited' | 'fallback';
 
@@ -16,6 +17,8 @@ export interface SubscribeEnv {
   SITE_HOST?: string;
   /** Per reader, keyed by limitKey(), and counted per Cloudflare location. */
   SUBSCRIBE_LIMIT?: RateLimit;
+  /** For the whole site, one fixed key, and counted per Cloudflare location. */
+  SUBSCRIBE_ALL_LIMIT?: RateLimit;
 }
 
 /** The one call that leaves the Worker, so tests can replace it. */
@@ -29,6 +32,8 @@ export interface SubscribeDeps {
 const API = 'https://api.buttondown.com/v1/subscribers';
 const MAX_BODY = 4096;
 const TIMEOUT_MS = 8000;
+/** The one key every reader shares at the site-wide limit. */
+const ALL_KEY = 'site';
 // Above Buttondown's time to answer, so a creation and a collision take the
 // same time to answer. Buttondown's API runs in AWS us-west-2. Measured in
 // December 2026 from Singapore on a new connection, a refused request took
@@ -94,15 +99,16 @@ export async function handleSubscribe(
   const v4 = request.headers.get('cf-connecting-ip');
   const pseudo = v4 !== null && /^(24\d|25[0-5])\./.test(v4);
   const ip = (pseudo && request.headers.get('cf-connecting-ipv6')) || v4;
-  // Without a binding every request is allowed; Buttondown's firewall and
-  // its own daily cap still apply. A limiter error sends the reader to
-  // Buttondown's page.
+  // The per-reader limit comes first. The site-wide limit waits for a valid
+  // address, below. Without a binding every request is allowed; Buttondown's
+  // firewall and its own daily cap still apply. A limiter error sends the
+  // reader to Buttondown's page.
   const perReader = await allows(env.SUBSCRIBE_LIMIT, limitKey(ip));
   if (perReader === null) return reply('fallback');
   if (!perReader) return reply('limited');
   let body: Uint8Array | null;
   try {
-    body = await readCapped(request);
+    body = await readCapped(request, MAX_BODY);
   } catch {
     // The upload failed partway, as when the client drops the connection.
     return reply('fallback', 400);
@@ -110,6 +116,12 @@ export async function handleSubscribe(
   if (!body) return reply('fallback', 413);
   const email = await emailField(body, request.headers.get('content-type'));
   if (email === null || !isValidEmail(email)) return reply('invalid');
+  // A coarse limit for the whole site, so posts spread over many addresses
+  // still reach Buttondown at a bounded rate. Only a post that would call
+  // Buttondown asks it, so posts without a valid address do not use it up.
+  const siteWide = await allows(env.SUBSCRIBE_ALL_LIMIT, ALL_KEY);
+  if (siteWide === null) return reply('fallback');
+  if (!siteWide) return reply('limited');
   // Every answer after the call waits for the floor, so the time to answer
   // does not show whether Buttondown created a subscriber.
   const floor = new Promise<void>((resolve) => setTimeout(resolve, deps.floorMs ?? 0));
@@ -186,38 +198,6 @@ export function isSameOrigin(request: Request): boolean {
   if (!origin || origin !== new URL(request.url).origin) return false;
   const site = request.headers.get('sec-fetch-site');
   return site === null || site === 'same-origin';
-}
-
-/** The body, or null when it is over MAX_BODY bytes. A chunked body declares
- *  no length, so the stream is counted as well. Throws when the stream
- *  fails; the reader is released either way. */
-async function readCapped(request: Request): Promise<Uint8Array | null> {
-  if (Number(request.headers.get('content-length') ?? 0) > MAX_BODY) return null;
-  if (!request.body) return new Uint8Array(0);
-  const reader = request.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      size += value.byteLength;
-      if (size > MAX_BODY) {
-        await reader.cancel().catch(() => {});
-        return null;
-      }
-      chunks.push(value);
-    }
-  } finally {
-    reader.releaseLock();
-  }
-  const bytes = new Uint8Array(size);
-  let at = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, at);
-    at += chunk.byteLength;
-  }
-  return bytes;
 }
 
 /** The trimmed `email` text field of a multipart or urlencoded body, or null

@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // Runs the node:test suite. The strip-types flag must sit on the node
 // invocation itself, where the shell's default Node — not the shim — decides
-// the version; this wrapper re-execs onto Node ≥22.12 first, then spawns the
-// runner. CI pins Node from .nvmrc, so there this is a passthrough.
+// the version; this wrapper re-execs onto Node ≥22.23.4, the floor
+// ensure-node22.mjs enforces, then spawns the runner. CI pins Node from
+// .nvmrc, so there this is a passthrough.
 import './lib/ensure-node22.mjs';
 import { spawnSync } from 'node:child_process';
 import { readdirSync } from 'node:fs';

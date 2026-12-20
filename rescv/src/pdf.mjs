@@ -95,6 +95,9 @@ export async function renderFitted({
     // the generated document carries no scripts of its own; evaluate() still
     // runs, so the markers and probes are unaffected
     const page = await browser.newPage({ javaScriptEnabled: false });
+    // fonts and styles arrive inline as data: URLs, so the render needs no
+    // network; any http or https request is aborted before it leaves
+    await page.route(/^https?:/i, (route) => route.abort());
     const fit = fittingPick({ maxPages, balance });
     let probed = false;
 

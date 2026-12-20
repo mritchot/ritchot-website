@@ -59,10 +59,14 @@ export function classify(pathname: string, contentType: string | null): Kind | n
 const BOT =
   /bot|crawl|spider|slurp|scrap|fetch|headless|phantom|python|curl\/|wget|httpclient|java\/|go-http|okhttp|libwww|monitor|uptime|pingdom|lighthouse|pagespeed|preview|externalhit|whatsapp|telegram|discord|slack|embedly|pinterest|ahrefs|semrush|mj12|dotbot|petalbot|bytespider|gptbot|claude|anthropic|openai|perplexity|ccbot|applebot|amazonbot|dataforseo|feed|rss|yandex|baidu|ia_archiver|archive\.org/i;
 
+/** Browsers send user agents far shorter than this; a longer one counts as a
+ *  bot before any pattern runs on it. */
+const MAX_UA = 512;
+
 /** A declared bot by its user agent. A headless Chromium that spoofs its user
  *  agent still names itself in Sec-CH-UA, so that header is checked as well. */
 export function isBot(ua: string | null, secChUa: string | null): boolean {
-  if (!ua || ua.length < 20) return true;
+  if (!ua || ua.length < 20 || ua.length > MAX_UA) return true;
   return BOT.test(ua) || /headless/i.test(secChUa ?? '');
 }
 
@@ -105,9 +109,11 @@ const STALE_LAG = 10;
  *  more than STALE_LAG releases old. Chrome updates itself, so readers that
  *  far behind are rare; scrapers that pin an old user-agent string are not.
  *  The pattern ends at "Safari/537.36", which leaves out Edge and Opera, and
- *  the Chromium browsers that trail Chrome's releases are skipped by name. */
+ *  the Chromium browsers that trail Chrome's releases are skipped by name.
+ *  Its version parts have fixed bounds, so a long run of digits costs linear
+ *  time. */
 export function isStaleChrome(ua: string, now: Date): boolean {
-  const m = /Chrome\/(\d+)[\d.]* (?:Mobile )?Safari\/537\.36$/.exec(ua);
+  const m = /Chrome\/(\d{1,4})(?:\.\d{1,6}){0,4} (?:Mobile )?Safari\/537\.36$/.exec(ua);
   if (!m || /SamsungBrowser|UCBrowser|QQBrowser|MiuiBrowser|HuaweiBrowser|YaBrowser|; wv\)/.test(ua)) return false;
   return Number(m[1]) < chromeMajorOn(now) - STALE_LAG;
 }
@@ -123,6 +129,38 @@ export function parseHit(body: string): { path: string; referrer: string | null 
   if (!path.startsWith('/') || path.startsWith('//') || path.length > 512) return null;
   if (/[?#\s]/.test(path) && !isCourseView(path)) return null;
   return { path, referrer: params.get('r') || null };
+}
+
+/** The body, or null when it is over `max` bytes. A chunked body declares
+ *  no length, so the stream is counted as well. Throws when the stream
+ *  fails; the reader is released either way. */
+export async function readCapped(request: Request, max: number): Promise<Uint8Array | null> {
+  if (Number(request.headers.get('content-length') ?? 0) > max) return null;
+  if (!request.body) return new Uint8Array(0);
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > max) {
+        await reader.cancel().catch(() => {});
+        return null;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const bytes = new Uint8Array(size);
+  let at = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, at);
+    at += chunk.byteLength;
+  }
+  return bytes;
 }
 
 export function isPrefetch(headers: Headers): boolean {
@@ -184,9 +222,11 @@ export function utcDay(date: Date): string {
 }
 
 /** Sixteen hex characters of SHA-256 over the secret, the UTC day, the
- *  address, and the user agent. The day in the preimage rotates the value
- *  every 24 hours, so a stored hash cannot be joined across days or reversed
- *  to an address. The same scheme Bear, GoatCounter, and Plausible use. */
+ *  address, and the user agent. The day is mixed in, so the value changes
+ *  every 24 hours and a stored hash does not join to the same reader on
+ *  another day. The secret is a standing salt that is never rotated or
+ *  discarded: whoever holds both the salt and the table can hash a known
+ *  address and user agent with a stored day and test for a match. */
 export async function visitorHash(secret: string, day: string, ip: string, ua: string): Promise<string> {
   const bytes = new TextEncoder().encode(`${secret}|${day}|${ip}|${ua}`);
   const digest = await crypto.subtle.digest('SHA-256', bytes);

@@ -7,12 +7,19 @@
   //   POST /hit: the page-view beacon. It records the view to D1.
   //   POST /api/subscribe: the newsletter signup. It adds the address through
   //     Buttondown's API with the BUTTONDOWN_API_KEY secret, after the
-  //     SUBSCRIBE_GATE Durable Object allows the call, and never touches D1.
+  //     SUBSCRIBE_LIMIT and SUBSCRIBE_ALL_LIMIT rate limits allow the call,
+  //     and never touches D1.
   //   /courses/ai-literacy/: handed to the course's own Worker (COURSE).
   //   Everything else: served unchanged from dist/ through the assets binding.
   // Feed and document GETs, the course's PDFs included, are recorded to D1 in
   // the background. Schema and dashboard live in `stats/`.
   "main": "src/worker/index.ts",
+  // CPU time one request may use, in milliseconds. Serving, /hit and
+  // /api/subscribe each need a few; a request past the limit fails.
+  "limits": { "cpu_ms": 50 },
+  // Workers Logs keep console output and uncaught exceptions. The log entry
+  // for every request is off.
+  "observability": { "enabled": true, "logs": { "invocation_logs": false } },
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
@@ -42,14 +49,24 @@
       "database_id": "8b4450e2-029b-4532-8ab9-ca5593348376"
     }
   ],
-  // The per-reader limit for /api/subscribe: five posts a minute per reader,
-  // keyed on the full IPv4 address or the /64 prefix of an IPv6 address.
-  // Counts are approximate and kept per Cloudflare location, so posts spread
-  // over several locations are counted apart. The namespace id must be unique
-  // within the account. Without the binding the Worker allows every request.
-  // A refusal answers "limited".
+  // Rate limits. Counts are approximate and kept per Cloudflare location, so
+  // requests spread over several locations are counted apart. Each namespace
+  // id must be unique within the account. Without a binding the Worker
+  // allows every request.
+  //   SUBSCRIBE_LIMIT: five posts a minute per reader to /api/subscribe,
+  //     keyed on the full IPv4 address or the /64 prefix of an IPv6 address.
+  //     A refusal answers "limited".
+  //   SUBSCRIBE_ALL_LIMIT: thirty posts a minute to /api/subscribe for the
+  //     whole site, one fixed key. It is checked after the per-reader limit,
+  //     once the address is valid, just before the Buttondown call. A
+  //     refusal answers "limited".
+  //   HIT_LIMIT: sixty reports a minute per reader to /hit, keyed the same
+  //     way as SUBSCRIBE_LIMIT. A refusal answers 204, as every rejected
+  //     report does.
   "ratelimits": [
-    { "name": "SUBSCRIBE_LIMIT", "namespace_id": "7301", "simple": { "limit": 5, "period": 60 } }
+    { "name": "SUBSCRIBE_LIMIT", "namespace_id": "7301", "simple": { "limit": 5, "period": 60 } },
+    { "name": "HIT_LIMIT", "namespace_id": "7302", "simple": { "limit": 60, "period": 60 } },
+    { "name": "SUBSCRIBE_ALL_LIMIT", "namespace_id": "7303", "simple": { "limit": 30, "period": 60 } }
   ],
   // The signup gate's Durable Object class, created by v1 and deleted with
   // its stored counts by v2. Applied entries never change; keep both so

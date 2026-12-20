@@ -1,7 +1,6 @@
-// The shared page-balance module is mirrored from rescv-pdf-generator and
-// guarded by a hash both repos record. resume:pdf checks it at run time; this
-// binds the same check into `npm test` and CI, so an unreconciled edit fails
-// here instead of detonating at the next PDF regeneration.
+// Tests for scripts/lib/page-balance.mjs, the one module both PDF producers
+// import (scripts/resume-pdf.mjs and rescv/). They pin the fitting policy and
+// the measurement of a page that carries no markers.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PDFDocument } from 'pdf-lib';

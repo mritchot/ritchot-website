@@ -18,6 +18,8 @@ import {
   utcDay,
   visitorHash,
 } from '../src/worker/lib.ts';
+import { SCHEMA } from '../src/worker/schema.ts';
+import worker from '../src/worker/index.ts';
 
 const CHROME =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36';
@@ -83,6 +85,14 @@ test('isBot: declared crawlers and libraries yes, real browsers no', () => {
   assert.equal(isBot('curl/8.7.1', null), true);
   assert.equal(isBot(null, null), true);
   for (const ua of [CHROME, SAFARI, FIREFOX]) assert.equal(isBot(ua, null), false);
+});
+
+test('isBot: a user agent over 512 characters is a bot', () => {
+  const padded = (n) => `${CHROME} ${'x'.repeat(n - CHROME.length - 1)}`;
+  assert.equal(isBot(padded(512), null), false);
+  assert.equal(isBot(padded(513), null), true);
+  assert.equal(isBot(padded(600), null), true);
+  assert.equal(isBot(`Mozilla/5.0 Chrome/${'1'.repeat(100_000)}`, null), true);
 });
 
 test('isBot: a spoofed user agent is caught by a headless brand in Sec-CH-UA', () => {
@@ -193,6 +203,35 @@ test('isStaleChrome: an old pinned Chrome yes; current Chrome and lagging Chromi
   assert.equal(isStaleChrome(SAFARI, at), false);
 });
 
+test('isStaleChrome: real user agents answer as the unbounded pattern did, and a long version costs linear time', () => {
+  const before = (ua, now) => {
+    const m = /Chrome\/(\d+)[\d.]* (?:Mobile )?Safari\/537\.36$/.exec(ua);
+    if (!m || /SamsungBrowser|UCBrowser|QQBrowser|MiuiBrowser|HuaweiBrowser|YaBrowser|; wv\)/.test(ua)) return false;
+    return Number(m[1]) < chromeMajorOn(now) - 10;
+  };
+  const at = new Date('2026-10-09T00:00:00Z');
+  const WEBKIT = 'AppleWebKit/537.36 (KHTML, like Gecko)';
+  const real = [
+    (v) => `Mozilla/5.0 (Windows NT 10.0; Win64; x64) ${WEBKIT} Chrome/${v}.0.0.0 Safari/537.36`,
+    (v) => `Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) ${WEBKIT} Chrome/${v}.0.0.0 Safari/537.36`,
+    (v) => `Mozilla/5.0 (Linux; Android 10; K) ${WEBKIT} Chrome/${v}.0.6778.135 Mobile Safari/537.36`,
+    (v) => `Mozilla/5.0 (Linux; Android 14; SM-X710) ${WEBKIT} Chrome/${v}.0.6422.165 Safari/537.36`,
+    (v) => `Mozilla/5.0 (Linux; Android 14; Pixel 8; wv) ${WEBKIT} Version/4.0 Chrome/${v}.0.6778.135 Mobile Safari/537.36`,
+    (v) => `Mozilla/5.0 (Windows NT 10.0; Win64; x64) ${WEBKIT} Chrome/${v}.0.0.0 Safari/537.36 Edg/${v}.0.0.0`,
+    (v) => `Mozilla/5.0 (Windows NT 10.0; Win64; x64) ${WEBKIT} Chrome/${v}.0.0.0 Safari/537.36 OPR/118.0.0.0`,
+    (v) => `Mozilla/5.0 (Linux; Android 14; SM-S921B) ${WEBKIT} SamsungBrowser/27.0 Chrome/${v}.0.0.0 Mobile Safari/537.36`,
+    (v) => `Mozilla/5.0 (Windows NT 10.0; Win64; x64) ${WEBKIT} Chrome/${v}.0.0.0 YaBrowser/24.12.0.0 Safari/537.36`,
+    (v) => `Mozilla/5.0 (Linux; U; Android 13; en-US; V2111) ${WEBKIT} Version/4.0 Chrome/${v}.0.6312.80 UCBrowser/13.6.0.1315 Mobile Safari/537.36`,
+    (v) => `Mozilla/5.0 (X11; Linux x86_64) ${WEBKIT} HeadlessChrome/${v}.0.0.0 Safari/537.36`,
+  ];
+  for (const ua of real.flatMap((f) => [100, 133, 142, 143, 152].map(f))) {
+    assert.equal(isStaleChrome(ua, at), before(ua, at), ua);
+  }
+  const start = performance.now();
+  assert.equal(isStaleChrome(`Mozilla/5.0 Chrome/${'1'.repeat(100_000)}`, at), false);
+  assert.ok(performance.now() - start < 50);
+});
+
 test('browserOf: user-agent fallbacks and the client-hint edge cases', () => {
   assert.equal(browserOf(null, null), 'Other');
   assert.equal(browserOf(`${CHROME} OPR/120.0.0.0`, null), 'Opera');
@@ -216,4 +255,170 @@ test('normalizePath caps at 512 characters; utcDay is the UTC calendar day', () 
   assert.equal(normalizePath(`/${'x'.repeat(600)}`).length, 512);
   assert.equal(normalizePath('/writing/a/'), '/writing/a/');
   assert.equal(utcDay(new Date('2026-09-07T23:59:59.999Z')), '2026-09-07');
+});
+
+const SITE = 'https://ritchot.me';
+
+/** Paths the assets answer with a 307 to the page, as their trailing-slash
+ *  handling does. */
+const ALIASES = { '/about': '/about/', '/about/index.html': '/about/', '/about//': '/about/', '/%61bout/': '/about/' };
+
+/** The collector's bindings as stand-ins: the assets serve HTML at the given
+ *  paths, redirect the aliases and 404 elsewhere, and STATS keeps the
+ *  arguments of every insert. `extra` adds bindings. */
+function collector(pages = ['/about/'], extra = {}) {
+  const fetched = [];
+  const inserts = [];
+  const jobs = [];
+  const answer = (path) =>
+    pages.includes(path)
+      ? new Response('<p>page</p>', { headers: { 'content-type': 'text/html; charset=utf-8' } })
+      : ALIASES[path]
+        ? new Response(null, { status: 307, headers: { location: ALIASES[path] } })
+        : new Response('Not found', { status: 404 });
+  const env = {
+    ASSETS: {
+      async fetch(req) {
+        fetched.push(req.url);
+        const res = answer(new URL(req.url).pathname);
+        // As the real binding does, a request left to follow redirects gets
+        // the page the 307 names.
+        return res.status === 307 && req.redirect === 'follow' ? answer(res.headers.get('location')) : res;
+      },
+    },
+    STATS: { prepare: () => ({ first: async () => SCHEMA, bind: (...args) => ({ run: async () => inserts.push(args) }) }) },
+    VISITOR_SALT: 'salt',
+    ...extra,
+  };
+  const ctx = { waitUntil: (job) => jobs.push(job), passThroughOnException() {} };
+  const send = async (req) => {
+    const res = await worker.fetch(req, env, ctx);
+    await Promise.all(jobs);
+    return res;
+  };
+  return { env, send, fetched, stored: () => inserts.map((args) => args[3]) };
+}
+
+function beacon(path, headers = {}, body = new URLSearchParams({ p: path, r: '' })) {
+  return new Request(`${SITE}/hit`, {
+    method: 'POST',
+    headers: { 'user-agent': FIREFOX, 'sec-fetch-site': 'same-origin', origin: SITE, ...headers },
+    body,
+    duplex: 'half',
+  });
+}
+
+test('/hit: a site path counts only when it is its own resolution on the site origin', async () => {
+  const c = collector();
+  for (const path of ['/X/../about/', '/./about/', '/\\evil.example/about/', '/x/%2e%2e/about/', '/\\[bad/']) {
+    assert.equal((await c.send(beacon(path))).status, 204, path);
+  }
+  assert.deepEqual(c.fetched, []);
+  assert.deepEqual(c.stored(), []);
+  assert.equal((await c.send(beacon('/about/'))).status, 204);
+  assert.deepEqual(c.fetched, [`${SITE}/about/`]);
+  assert.deepEqual(c.stored(), ['/about/']);
+  // a path the assets do not serve as HTML is not counted
+  await c.send(beacon('/missing/'));
+  assert.deepEqual(c.stored(), ['/about/']);
+});
+
+test('/hit: a path the assets redirect is not counted, though the page it names is', async () => {
+  const c = collector();
+  const aliases = Object.keys(ALIASES);
+  for (const path of aliases) await c.send(beacon(path));
+  // each alias is its own resolution, so only the assets check turns it away
+  assert.deepEqual(c.fetched, aliases.map((path) => `${SITE}${path}`));
+  assert.deepEqual(c.stored(), []);
+  await c.send(beacon('/about/'));
+  assert.deepEqual(c.stored(), ['/about/']);
+});
+
+test('/hit: a course view is stored as sent, hash included, without an assets fetch', async () => {
+  const c = collector();
+  await c.send(beacon('/courses/ai-literacy/#/module/2'));
+  await c.send(beacon('/courses/ai-literacy/../about/'));
+  assert.deepEqual(c.fetched, []);
+  assert.deepEqual(c.stored(), ['/courses/ai-literacy/#/module/2']);
+});
+
+test('/hit: a body without a declared length is read no further than 4,096 bytes', async () => {
+  const c = collector();
+  let pulled = 0;
+  let cancelled = false;
+  const endless = new ReadableStream({
+    pull(ctl) {
+      pulled += 1000;
+      ctl.enqueue(new TextEncoder().encode('x'.repeat(1000)));
+    },
+    cancel() {
+      cancelled = true;
+    },
+  });
+  const req = beacon('/about/', {}, endless);
+  assert.equal(req.headers.get('content-length'), null);
+  const res = await c.send(req);
+  assert.equal(res.status, 204);
+  assert.equal(res.headers.get('cache-control'), 'no-store');
+  assert.ok(cancelled);
+  assert.ok(pulled <= 6000, `${pulled} bytes pulled`);
+  assert.equal(req.body.locked, false);
+  // a stream that fails partway is rejected the same way
+  const failing = new ReadableStream({
+    pull(ctl) {
+      ctl.error(new Error('connection reset'));
+    },
+  });
+  assert.equal((await c.send(beacon('/about/', {}, failing))).status, 204);
+  assert.deepEqual(c.fetched, []);
+  assert.deepEqual(c.stored(), []);
+  // a report that fits, sent as a stream, counts
+  const bytes = new TextEncoder().encode('p=%2Fabout%2F&r=');
+  const fits = new ReadableStream({
+    start(ctl) {
+      ctl.enqueue(bytes);
+      ctl.close();
+    },
+  });
+  await c.send(beacon('/about/', {}, fits));
+  assert.deepEqual(c.stored(), ['/about/']);
+});
+
+/** A rate-limit binding that answers every call alike and keeps the keys. */
+function limiter(success) {
+  const keys = [];
+  return {
+    keys,
+    async limit({ key }) {
+      keys.push(key);
+      if (success instanceof Error) throw success;
+      return { success };
+    },
+  };
+}
+
+test('/hit: the per-reader limit runs after the header checks, keyed by limitKey, before the body read', async () => {
+  const refused = limiter(false);
+  const c = collector(['/about/'], { HIT_LIMIT: refused });
+  const req = beacon('/about/', { 'cf-connecting-ip': '2001:db8:1:2::9' });
+  const res = await c.send(req);
+  assert.equal(res.status, 204);
+  assert.equal(res.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(refused.keys, ['2001:db8:1:2::/64']);
+  assert.equal(req.bodyUsed, false);
+  // a declared bot is turned away before the limiter is asked
+  await c.send(beacon('/about/', { 'user-agent': 'curl/8.7.1' }));
+  assert.equal(refused.keys.length, 1);
+  // a limiter error is a rejected report too
+  const broken = collector(['/about/'], { HIT_LIMIT: limiter(new Error('binding failed')) });
+  await broken.send(beacon('/about/'));
+  for (const run of [c, broken]) {
+    assert.deepEqual(run.fetched, []);
+    assert.deepEqual(run.stored(), []);
+  }
+  const allowed = limiter(true);
+  const ok = collector(['/about/'], { HIT_LIMIT: allowed });
+  await ok.send(beacon('/about/', { 'cf-connecting-ip': '203.0.113.9' }));
+  assert.deepEqual(allowed.keys, ['203.0.113.9']);
+  assert.deepEqual(ok.stored(), ['/about/']);
 });

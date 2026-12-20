@@ -1,7 +1,7 @@
 import { detectSpikes, spikeMail, weeklyMail } from './digest.ts';
 import { sendMail } from './email.ts';
 import type { Env } from './env.ts';
-import { loadDashboard, loadHour, markAlerted, markCrawlers } from './queries.ts';
+import { deleteOldViews, loadDashboard, loadHour, markAlerted, markCrawlers } from './queries.ts';
 import { addDays, dayInZone, hhmmInZone, zoneLabel, zoneOffsetSec } from './util.ts';
 
 // Matched against the trigger string, so it must equal wrangler.jsonc exactly.
@@ -15,6 +15,13 @@ export async function runCron(cron: string, env: Env, now: Date): Promise<void> 
   // reads, so a burst that straddles midnight UTC is caught too.
   await markCrawlers(env.STATS, Math.floor(now.valueOf() / 1000) - 86400);
   if (cron === WEEKLY) {
+    // Retention: rows older than RETENTION_DAYS go before the digest reads.
+    // A failure is logged and never stops the digest.
+    try {
+      await deleteOldViews(env.STATS, Math.floor(now.valueOf() / 1000));
+    } catch (err) {
+      console.error('stats: retention delete failed', err);
+    }
     // Thursday 00:00 UTC, which is Thursday morning in the local zone: the
     // seven full local days Thursday to Wednesday, against the seven before.
     const today = dayInZone(now, offset);
