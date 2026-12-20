@@ -162,6 +162,19 @@ for (const sep of [' · ', ' | ', ' \\| ', ' &middot; ', ', ', '  \n']) {
   const links = featuredLinks(`[A](https://example.org/a)${sep}[B](https://example.org/b)`);
   check(`resume: Featured Project links line with ${JSON.stringify(sep)} parses`, links.length === 2 && links[1].url === 'https://example.org/b');
 }
+// separator references: the six a links line uses, by name or by number
+for (const ref of ['&bull;', '&ndash;', '&mdash;', '&nbsp;', '&amp;', '&#183;', '&#xB7;', '&#x2022;', '&#8212;', '&#38;', '&#000000000183;']) {
+  const links = featuredLinks(`[A](https://example.org/a) ${ref} [B](https://example.org/b)`);
+  check(`resume: Featured Project links line with ${ref} parses`, links.length === 2);
+}
+// prose written as a reference would vanish with the separators
+for (const ref of ['&prose;', '&TODO;', '&MIDDOT;', '&#65;', '&#x;', '&#000000000065;']) {
+  throws(
+    `resume: Featured Project links line with ${ref} refused`,
+    () => featuredLinks(`[A](https://example.org/a) ${ref} [B](https://example.org/b)`),
+    /^unsupported paragraph block in the Featured Project section/,
+  );
+}
 
 const piped = parseResume(
   `${contactDoc('**L** | [e](mailto:e@x.y)')}\n## Experience\n\n### Role\n\n**[Org](https://maps.example.org/a|b)** | Jan 2020 | City\n`,

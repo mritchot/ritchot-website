@@ -60,15 +60,29 @@ function unsupported(t, section, fix = '') {
   );
 }
 
+/** The character references a links line uses as separators, by name and by
+ *  code point: middot, bull, ndash, mdash, nbsp and amp. marked decodes most
+ *  numeric references before the check below sees them. */
+const SEPARATOR_NAMES = new Set(['middot', 'bull', 'ndash', 'mdash', 'nbsp', 'amp']);
+const SEPARATOR_CODES = new Set([0xb7, 0x2022, 0x2013, 0x2014, 0xa0, 0x26]);
+const REFERENCE = /&(?:#(\d+)|#[xX]([\da-fA-F]+)|(\w+));/g;
+const separatorRef = (ref, dec, hex, name) =>
+  (name === undefined
+    ? SEPARATOR_CODES.has(dec === undefined ? parseInt(hex, 16) : Number(dec))
+    : SEPARATOR_NAMES.has(name))
+    ? ''
+    : ref;
+
 /** The links line keeps only its links, so anything between them must be a
- *  separator: text of punctuation, symbols, spaces and character references
- *  such as `&middot;`, or a line break. */
+ *  separator: text of punctuation, symbols, spaces and the references above,
+ *  or a line break. Any other reference keeps its letters or digits and fails. */
 const linksOnly = (tokens) =>
   tokens.every(
     (x) =>
       x.type === 'link' ||
       x.type === 'br' ||
-      ((x.type === 'text' || x.type === 'escape') && /^(?:[\s\p{P}\p{S}]|&#?\w+;)*$/u.test(x.text)),
+      ((x.type === 'text' || x.type === 'escape') &&
+        /^[\s\p{P}\p{S}]*$/u.test(x.text.replace(REFERENCE, separatorRef))),
   );
 
 /** Unwraps a fragment written entirely as one markdown link. */
