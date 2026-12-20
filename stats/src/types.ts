@@ -100,6 +100,8 @@ export interface Dashboard {
   offsetSec: number;
   /** The latest visitor-days in the period, newest first. */
   visitors: VisitorDay[];
+  /** The period reached TRAIL_LIMIT rows, so its oldest rows are left out. */
+  capped: boolean;
 }
 
 /** One page view or download in a visitor's day, as stored. */

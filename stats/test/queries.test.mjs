@@ -181,7 +181,7 @@ test('loadDashboard reads seeds only when the window opens after a UTC midnight'
   }
 });
 
-test('loadDashboard reads at most TRAIL_LIMIT trail rows, newest first, and warns when the cap is reached', async () => {
+test('loadDashboard reads at most TRAIL_LIMIT trail rows, newest first, and warns and flags when the cap is reached', async () => {
   const at = Date.parse('2026-12-15T00:00:00Z') / 1000;
   const row = (i) => ({ day: '2026-12-15', visitor: `v${i % 500}`, ts: at + (i % 80000), kind: 'page', path: '/', referrer: null, browser: 'Chrome', country: 'SG' });
   const { cur, prev } = periodFor('7', TODAY, NOW, 0);
@@ -195,6 +195,7 @@ test('loadDashboard reads at most TRAIL_LIMIT trail rows, newest first, and warn
       const trail = db.stmts.find((s) => s.sql.includes("kind IN ('page', 'doc')"));
       assert.match(trail.sql, new RegExp(` ORDER BY ts DESC, id ASC LIMIT ${TRAIL_LIMIT}$`));
       assert.equal(d.total.page.views, n);
+      assert.equal(d.capped, warned);
     } finally {
       console.warn = saved;
     }

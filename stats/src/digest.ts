@@ -1,5 +1,5 @@
 import { BURST_SEC } from './queries.ts';
-import { niceMax, sitePath } from './render.ts';
+import { CAPPED, niceMax, sitePath } from './render.ts';
 import { COURSE_PREFIX, isCourse, pathLabel } from './sections.ts';
 import type {
   AudienceRow,
@@ -900,7 +900,7 @@ function buildWeekly(d: Dashboard, site: string, dashboard: string, now: Date, f
     if (!rows.length) out.push('    none');
     if (noun && rows.length > top) out.push(`    ${count(rows.length, ...noun)}`);
   };
-  out.push(`${site} stats`, asOf, `${range}. Days in ${d.zoneLabel}.`, '', 'Overview');
+  out.push(`${site} stats`, asOf, `${range}. Days in ${d.zoneLabel}.`, ...(d.capped ? [CAPPED] : []), '', 'Overview');
   out.push(
     ...figLines(overviewFigs),
     ...dayLines('Per day (main / course / total views)', t.series, (p) => [p.main, p.course, p.views]),
@@ -1071,6 +1071,7 @@ function buildWeekly(d: Dashboard, site: string, dashboard: string, now: Date, f
         `<a class="soft" href="${esc(`${dashboard}/?r=7&tz=utc`)}" style="margin-left:0.5em;color:${LIGHT.soft};text-decoration:none">UTC</a>`,
       '18px 0 0',
     ),
+    ...(d.capped ? [label(esc(CAPPED), '7px 0 0')] : []),
     section('Overview', '', [
       figRow(overviewFigs),
       sub('Views per day by section', 'fig', 4),

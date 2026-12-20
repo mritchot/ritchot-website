@@ -70,6 +70,7 @@ const week = {
   zoneLabel: 'Singapore (UTC+08:00)',
   offsetSec: 8 * 3600,
   visitors: [],
+  capped: false,
 };
 
 /** The light colors each dark-mode class overrides, as the inline style
@@ -683,6 +684,18 @@ test('weeklyMail notes the crawler rule when it left rows out', () => {
   }
   const clean = weeklyMail(week, SITE, DASH);
   for (const part of [clean.text, clean.html]) assert.ok(!part.includes('Left out'));
+});
+
+test('weeklyMail says when the period reached the trail cap, in both parts, and nothing else changes', () => {
+  const sentence = 'Figures count only the newest 50,000 views and downloads in this period.';
+  const { text, html } = weeklyMail({ ...week, capped: true }, SITE, DASH, NOW);
+  assert.ok(text.startsWith(`ritchot.me stats\nAs of Sep 10, 08:15\n7 days, Sep 3 to Sep 9. Days in Singapore (UTC+08:00).\n${sentence}\n\nOverview\n`));
+  const line = new RegExp(`UTC</a></p>\\n(<p class="soft t-l" style="margin:7px 0 0;[^"]*">${sentence.replace(/\./g, '\\.')}</p>)\\n`);
+  assert.match(html, line);
+  const clean = weeklyMail(week, SITE, DASH, NOW);
+  for (const part of [clean.text, clean.html]) assert.ok(!part.includes('Figures count'));
+  assert.equal(text.replace(`${sentence}\n`, ''), clean.text);
+  assert.equal(html.replace(`${line.exec(html)[1]}\n`, ''), clean.html);
 });
 
 test('the digest counts a visitor-day under the referrer of its first page, as the dashboard does', () => {
