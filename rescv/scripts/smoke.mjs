@@ -284,10 +284,23 @@ for (const site of ['ftp://example.org', 'wss://example.org/', 'data://example.o
 
 // --- link schemes -----------------------------------------------------------
 
-// no parentheses, so the ### heading's [text](url) form can carry each target
-const BLOCKED = ['javascript:x', 'JaVaScRiPt:x', 'java\tscript:x', ' javascript:x', 'data:text/html,x', 'vbscript:x', 'file:///etc/hosts'];
+// no parentheses, so the ### heading's [text](url) form can carry each target;
+// the URL parser trims only C0 controls and spaces, so EDGES alone refuses the
+// no-break space (U+00A0) and the C1 control (U+0085) targets
+const BLOCKED = [
+  'javascript:x',
+  'JaVaScRiPt:x',
+  'java\tscript:x',
+  ' javascript:x',
+  '\u00a0javascript:x',
+  '\u0085javascript:x',
+  'data:text/html,x',
+  'vbscript:x',
+  'file:///etc/hosts',
+];
 const ALLOWED = ['http://example.org/a', 'https://example.org/a', 'mailto:x@example.org', 'tel:+6560000000'];
-const shown = (target) => JSON.stringify(target);
+const shown = (target) =>
+  JSON.stringify(target).replace(/[\u007f-\u00a0]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
 const anchors = (html) => (html.match(/<a\b/g) ?? []).length;
 const linkLine = (target) => `[View it](<${target}>)`;
 const featuredDoc = (line) => `${head}\n## Featured Project — P\n\n- a bullet\n\n${line}\n`;
