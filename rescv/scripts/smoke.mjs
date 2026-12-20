@@ -167,6 +167,11 @@ throws(
   () => featuredLinks('[A](https://example.org/a) · [B](https://example.org/b)\n\n[C](https://example.org/c)'),
   /^unsupported paragraph block in the Featured Project section.* A second links line would replace the first\. Put every link on one line\./,
 );
+throws(
+  'resume: a second Featured Project section refused',
+  () => parseResume(`${head}\n## Featured Project — One\n\n- a\n\n## Featured Project — Two\n\n- b\n`),
+  /^a second "## Featured Project — Two" section/,
+);
 // separator references: the six a links line uses, by name or by number
 for (const ref of ['&bull;', '&ndash;', '&mdash;', '&nbsp;', '&amp;', '&#183;', '&#xB7;', '&#x2022;', '&#8212;', '&#38;', '&#000000000183;']) {
   const links = featuredLinks(`[A](https://example.org/a) ${ref} [B](https://example.org/b)`);

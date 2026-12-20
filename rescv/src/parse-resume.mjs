@@ -136,6 +136,13 @@ export function parseResume(md) {
       entry = null;
       group = null;
       if (section === 'featured') {
+        // the resume carries one; a second would replace the first
+        if (doc.featured) {
+          throw new Error(
+            `a second "## ${t.text.trim()}" section — it would replace the first in the PDF ` +
+              `silently. Keep one Featured Project section.`,
+          );
+        }
         const title = t.text.split(/\s+[—–-]\s+/).slice(1).join(' — ').trim();
         doc.featured = { title, links: [], bullets: [] };
       }
