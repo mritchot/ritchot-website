@@ -110,6 +110,7 @@ export function parseResume(md) {
   let group = null;
   let seenContact = false;
   const metaSeen = new WeakSet();
+  const linksSeen = new WeakSet();
   const singleSeen = new Set();
 
   for (const t of marked.lexer(md)) {
@@ -184,6 +185,11 @@ export function parseResume(md) {
         if (!linksOnly(t.tokens)) {
           throw unsupported(t, section, 'Put the links on a line of their own, with only separators such as " · " between them.');
         }
+        // one links line per section; a second would replace the first
+        if (linksSeen.has(doc.featured)) {
+          throw unsupported(t, section, 'A second links line would replace the first. Put every link on one line.');
+        }
+        linksSeen.add(doc.featured);
         doc.featured.links = t.tokens
           .filter((x) => x.type === 'link')
           .map((x) => ({ label: x.text, url: x.href }));
