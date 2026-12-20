@@ -296,7 +296,7 @@ function collector(pages = ['/about/'], extra = {}) {
     await Promise.all(jobs);
     return res;
   };
-  return { env, send, fetched, stored: () => inserts.map((args) => args[3]) };
+  return { env, send, fetched, inserts, stored: () => inserts.map((args) => args[3]) };
 }
 
 function beacon(path, headers = {}, body = new URLSearchParams({ p: path, r: '' })) {
@@ -421,4 +421,25 @@ test('/hit: the per-reader limit runs after the header checks, keyed by limitKey
   await ok.send(beacon('/about/', { 'cf-connecting-ip': '203.0.113.9' }));
   assert.deepEqual(allowed.keys, ['203.0.113.9']);
   assert.deepEqual(ok.stored(), ['/about/']);
+});
+
+test('/hit: the limiter reads CF-Connecting-IPv6 only beside a pseudo IPv4 address, as /api/subscribe does', async () => {
+  const send = async (headers) => {
+    const lim = limiter(true);
+    const c = collector(['/about/'], { HIT_LIMIT: lim });
+    await c.send(beacon('/about/', headers));
+    return { key: lim.keys[0], c };
+  };
+  // a Class E stand-in keys on the real IPv6 address beside it
+  const pseudo = await send({ 'cf-connecting-ip': '240.16.0.1', 'cf-connecting-ipv6': '2001:db8:1:2::9' });
+  assert.equal(pseudo.key, '2001:db8:1:2::/64');
+  // the visitor hash still takes CF-Connecting-IP
+  const [row] = pseudo.c.inserts;
+  assert.equal(row[4], await visitorHash('salt', row[1], '240.16.0.1', FIREFOX));
+  // ordinary requests key as before
+  assert.equal((await send({ 'cf-connecting-ip': '203.0.113.9' })).key, '203.0.113.9');
+  assert.equal((await send({ 'cf-connecting-ip': '2001:db8:1:2::9' })).key, '2001:db8:1:2::/64');
+  assert.equal((await send({})).key, 'unknown');
+  // CF-Connecting-IPv6 beside an ordinary IPv4 address is a forgery and is ignored
+  assert.equal((await send({ 'cf-connecting-ip': '203.0.113.9', 'cf-connecting-ipv6': '2001:db8::1' })).key, '203.0.113.9');
 });

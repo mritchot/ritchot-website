@@ -92,13 +92,7 @@ export async function handleSubscribe(
   if (!isSameOrigin(request)) return reply('fallback', 403);
   const key = env.BUTTONDOWN_API_KEY;
   if (!key) return reply('fallback');
-  // With Pseudo IPv4 set to overwrite headers, CF-Connecting-IP holds a
-  // made-up Class E address and the real IPv6 address arrives in
-  // CF-Connecting-IPv6. Only then is that header read, since otherwise a
-  // client could supply it.
-  const v4 = request.headers.get('cf-connecting-ip');
-  const pseudo = v4 !== null && /^(24\d|25[0-5])\./.test(v4);
-  const ip = (pseudo && request.headers.get('cf-connecting-ipv6')) || v4;
+  const ip = readerAddress(request.headers);
   // The per-reader limit comes first. The site-wide limit waits for a valid
   // address, below. Without a binding every request is allowed; Buttondown's
   // firewall and its own daily cap still apply. A limiter error sends the
@@ -170,6 +164,16 @@ async function allows(limiter: RateLimit | undefined, key: string): Promise<bool
   } catch {
     return null;
   }
+}
+
+/** The reader's address, or null when Cloudflare sent none. With Pseudo
+ *  IPv4 set to overwrite headers, CF-Connecting-IP holds a made-up Class E
+ *  address and the real IPv6 address arrives in CF-Connecting-IPv6. Only
+ *  then is that header read, since otherwise a client could supply it. */
+export function readerAddress(headers: Headers): string | null {
+  const v4 = headers.get('cf-connecting-ip');
+  const pseudo = v4 !== null && /^(24\d|25[0-5])\./.test(v4);
+  return (pseudo && headers.get('cf-connecting-ipv6')) || v4;
 }
 
 /** The per-reader limiter key. IPv4 keys on the full address. IPv6 keys on
