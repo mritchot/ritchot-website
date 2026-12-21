@@ -3,7 +3,8 @@
  *  beacon (src/islands/hit/) after the reader's first interaction; feed and
  *  document GETs are recorded as they are served. Rows go to the shared
  *  `ritchot-stats` D1 database in the background. No cookie is set and no
- *  address is stored. Schema and dashboard live in `stats/`.
+ *  address is stored; the author's own visits carry the cookie the dashboard
+ *  sets and are not recorded. Schema and dashboard live in `stats/`.
  *  Requests under /courses/ai-literacy/ go to the course's own Worker through
  *  the COURSE binding; its PDFs are counted here, and its app reports each
  *  route to /hit with its own beacon. POST /api/subscribe is the newsletter
@@ -18,6 +19,7 @@ import {
   isCoursePath,
   isCourseView,
   isNavigation,
+  isOwnVisit,
   isPrefetch,
   isStaleChrome,
   normalizePath,
@@ -87,7 +89,7 @@ async function hit(request: Request, url: URL, env: Env, ctx: ExecutionContext):
   if (request.method !== 'POST') return new Response(null, { status: 405, headers: { allow: 'POST', ...HIT_HEADERS } });
   const done = new Response(null, { status: 204, headers: HIT_HEADERS });
   try {
-    if (!env.STATS || !env.VISITOR_SALT) return done;
+    if (!env.STATS || !env.VISITOR_SALT || isOwnVisit(request.headers.get('cookie'))) return done;
     const host = env.SITE_HOST ?? 'ritchot.me';
     if (url.hostname !== host) return done;
     // Only the site's own pages report; a cross-site post is a forgery.
@@ -157,7 +159,7 @@ async function servesHtml(assets: Fetcher, url: URL): Promise<boolean> {
 }
 
 function record(request: Request, response: Response, env: Env): Promise<void> | null {
-  if (!env.STATS || !env.VISITOR_SALT) return null;
+  if (!env.STATS || !env.VISITOR_SALT || isOwnVisit(request.headers.get('cookie'))) return null;
   if (request.method !== 'GET' || response.status !== 200) return null;
   const url = new URL(request.url);
   const host = env.SITE_HOST ?? 'ritchot.me';

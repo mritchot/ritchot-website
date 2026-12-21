@@ -323,6 +323,19 @@ test('/hit: a site path counts only when it is its own resolution on the site or
   assert.deepEqual(c.stored(), ['/about/']);
 });
 
+test('a page view, a feed read and a download that carry the own-visit cookie are served and not counted', async () => {
+  const c = collector(['/about/', '/feed.xml', '/resume.pdf']);
+  const reader = { 'user-agent': FIREFOX, 'accept-language': 'en', 'sec-fetch-dest': 'document' };
+  const visit = async (headers) => {
+    assert.equal((await c.send(beacon('/about/', headers))).status, 204);
+    for (const path of ['/feed.xml', '/resume.pdf']) assert.equal((await c.send(new Request(`${SITE}${path}`, { headers: { ...reader, ...headers } }))).status, 200, path);
+  };
+  await visit({ cookie: 'a=b; own_visit=1' });
+  assert.deepEqual(c.stored(), []);
+  await visit({ cookie: 'a=b; own_visit=0' });
+  assert.deepEqual(c.stored().sort(), ['/about/', '/feed.xml', '/resume.pdf']);
+});
+
 test('/hit: a path the assets redirect is not counted, though the page it names is', async () => {
   const c = collector();
   const aliases = Object.keys(ALIASES);
