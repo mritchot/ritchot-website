@@ -2,7 +2,7 @@
  *  every named export here as a Worker entrypoint. Fonts, CSS, theme.js,
  *  contents.js, the favicon and the touch icon are static assets and never reach this
  *  code. */
-import { verifyAccess } from './access.ts';
+import { ownVisitCookie, verifyAccess } from './access.ts';
 import { runCron } from './cron.ts';
 import type { Env } from './env.ts';
 import { loadDashboard, periodFor } from './queries.ts';
@@ -47,7 +47,7 @@ export default {
       tz === 'utc' ? 'UTC' : localLabel,
     );
     return new Response(renderDashboard(dash, range, env.SITE_HOST, today, tz, localLabel, nowSec), {
-      headers: { ...HEADERS, 'content-type': 'text/html; charset=utf-8' },
+      headers: { ...HEADERS, 'content-type': 'text/html; charset=utf-8', 'set-cookie': ownVisitCookie(env.SITE_HOST) },
     });
   },
 

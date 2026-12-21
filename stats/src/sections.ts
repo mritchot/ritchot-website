@@ -5,13 +5,13 @@
  *  uniques are distinct day|visitor pairs, buckets are date(ts + offset),
  *  page figures count page rows and download figures count doc rows. */
 import type {
-  AudienceRow,
+  Dashboard,
   ModuleRow,
   NameRow,
   PartRow,
   PathRow,
   Point,
-  SplitPoint,
+  ReaderRow,
   Totals,
   TrailRow,
   Unit,
@@ -91,6 +91,29 @@ export function courseLabel(path: string): string {
 export function pathLabel(path: string): string {
   return isCourse(path) ? courseLabel(path) : path;
 }
+
+// --- the lists the dashboard and the weekly mail both show ---
+
+export const COURSE_NAME = 'AI literacy course';
+
+/** The label of a page a visitor opened. */
+export const pageLabel = (path: string): string => (path === '/' ? 'Homepage' : pathLabel(path));
+
+/** Countries or sources, the most visitors who read on first. */
+export const readersFirst = (rows: readonly ReaderRow[]): ReaderRow[] =>
+  [...rows].sort((a, b) => b.engaged - a.engaged || b.uniques - a.uniques);
+
+/** What readers opened: the main website's pages and the course as one row,
+ *  whose path is COURSE_PREFIX. */
+export function pagesRead(d: Pick<Dashboard, 'site' | 'course'>): PathRow[] {
+  const { uniques, views } = d.course.page;
+  const course = views ? [{ path: COURSE_PREFIX, uniques, views }] : [];
+  return [...d.site.pages, ...course].sort((a, b) => b.uniques - a.uniques);
+}
+
+/** Every document downloaded, from either section. */
+export const allDocs = (d: Pick<Dashboard, 'site' | 'course'>): PathRow[] =>
+  [...d.site.docs, ...d.course.docs].sort((a, b) => b.views - a.views || b.uniques - a.uniques);
 
 /** The parts of the course in course order, named as the course names them. */
 export const PARTS: readonly { key: string; label: string; group: 'course' | 'decision' }[] = [
@@ -188,12 +211,14 @@ export interface SectionCore {
 
 export interface Aggregate {
   firstDay: string | null;
-  total: { page: Totals; doc: Totals; series: SplitPoint[] };
+  total: { page: Totals; doc: Totals; series: Point[] };
   site: SectionCore;
   course: SectionCore & { parts: PartRow[]; modules: ModuleRow[] };
   both: number;
-  countries: AudienceRow[];
-  browsers: AudienceRow[];
+  engaged: number;
+  sources: ReaderRow[];
+  countries: ReaderRow[];
+  browsers: ReaderRow[];
   /** The rows in time order, for groupVisitors. */
   sorted: TrailRow[];
 }
@@ -226,14 +251,16 @@ class Section {
   }
 }
 
-interface Audience extends Tally {
-  main: Set<string>;
-  course: Set<string>;
+/** How many of `ids` are in `engaged`. */
+function engagedIn(ids: ReadonlySet<string>, engaged: ReadonlySet<string>): number {
+  let n = 0;
+  for (const id of ids) if (engaged.has(id)) n += 1;
+  return n;
 }
 
-function audienceRows(map: Map<string, Audience>): AudienceRow[] {
+function audienceRows(map: Map<string, Tally>, engaged: ReadonlySet<string>): ReaderRow[] {
   return [...map]
-    .map(([name, a]) => ({ name, views: a.views, uniques: a.ids.size, main: a.main.size, course: a.course.size }))
+    .map(([name, a]) => ({ name, views: a.views, uniques: a.ids.size, engaged: engagedIn(a.ids, engaged) }))
     .sort((a, b) => b.uniques - a.uniques || b.views - a.views || byKey(a.name, b.name));
 }
 
@@ -255,22 +282,15 @@ export function aggregate(
   const parts = new Map<string, Tally>();
   const cells = new Map<string, Set<string>>();
   const read = new Map<string, number>();
-  const countries = new Map<string, Audience>();
-  const browsers = new Map<string, Audience>();
-  const audience = (map: Map<string, Audience>, key: string): Audience => {
-    let a = map.get(key);
-    if (!a) {
-      a = { views: 0, ids: new Set(), main: new Set(), course: new Set() };
-      map.set(key, a);
-    }
-    return a;
-  };
+  const engaged = new Set<string>();
+  const countries = new Map<string, Tally>();
+  const browsers = new Map<string, Tally>();
 
   for (const r of [...seeds].sort(inOrder)) {
     if (r.kind !== 'page') continue;
     const sec = isCourse(r.path) ? course : site;
     const id = `${r.day}|${r.visitor}`;
-    if (!sec.entry.has(id)) sec.entry.set(id, r.referrer ?? '');
+    for (const s of [sec, all]) if (!s.entry.has(id)) s.entry.set(id, r.referrer ?? '');
   }
 
   const sorted = [...rows].sort(inOrder);
@@ -296,18 +316,19 @@ export function aggregate(
     // Later pages arrive with no referrer: the collector stores a same-site
     // referrer as none, and the course reports one with a visit's first route
     // only. Each visitor-day counts under the referrer of its first page in
-    // the section, so one visit never splits into Direct.
-    let ref = sec.entry.get(id);
-    if (ref === undefined) {
-      ref = r.referrer ?? '';
-      sec.entry.set(id, ref);
+    // the section, and on the site, so one visit never splits into Direct.
+    for (const s of [sec, all]) {
+      let ref = s.entry.get(id);
+      if (ref === undefined) {
+        ref = r.referrer ?? '';
+        s.entry.set(id, ref);
+      }
+      count(tallyIn(s.referrers, ref), id);
     }
-    count(tallyIn(sec.referrers, ref), id);
+    if (r.path !== '/') engaged.add(id);
     read.set(id, (read.get(id) ?? 0) | (inCourse ? 2 : 1));
-    for (const a of [audience(countries, r.country ?? ''), audience(browsers, r.browser)]) {
-      count(a, id);
-      (inCourse ? a.course : a.main).add(id);
-    }
+    count(tallyIn(countries, r.country ?? ''), id);
+    count(tallyIn(browsers, r.browser), id);
     if (!inCourse) continue;
     const part = coursePart(r.path);
     count(tallyIn(parts, part), id);
@@ -342,17 +363,15 @@ export function aggregate(
     total: {
       page: totalCore.page,
       doc: totalCore.doc,
-      series: totalCore.series.map((p, i) => ({
-        ...p,
-        main: siteCore.series[i]?.views ?? 0,
-        course: courseCore.series[i]?.views ?? 0,
-      })),
+      series: totalCore.series,
     },
     site: siteCore,
     course: { ...courseCore, parts: partRows, modules },
     both: [...read.values()].filter((v) => v === 3).length,
-    countries: audienceRows(countries),
-    browsers: audienceRows(browsers),
+    engaged: engaged.size,
+    sources: ranked(all.referrers).map(([name, t]) => ({ name, ...t, engaged: engagedIn(all.referrers.get(name)?.ids ?? new Set(), engaged) })),
+    countries: audienceRows(countries, engaged),
+    browsers: audienceRows(browsers, engaged),
     sorted,
   };
 }

@@ -31,13 +31,6 @@ export interface NameRow extends Totals {
   name: string;
 }
 
-/** A bucket of the overview chart: `views` and `uniques` over both sections,
- *  `main` and `course` the page views of each. */
-export interface SplitPoint extends Point {
-  main: number;
-  course: number;
-}
-
 /** One section of the site: the main website or the AI literacy course.
  *  Figures count page rows; `doc` and `docs` count download rows. */
 export interface SectionStats {
@@ -70,11 +63,10 @@ export interface ModuleRow {
   cells: number[];
 }
 
-/** A country or browser: visitor-days over both sections, then per section. */
-export interface AudienceRow extends Totals {
-  name: string;
-  main: number;
-  course: number;
+/** A country, browser or source, with the visitor-days that opened any page
+ *  beyond the homepage. */
+export interface ReaderRow extends NameRow {
+  engaged: number;
 }
 
 /** Everything the dashboard shows, from loadDashboard. */
@@ -85,15 +77,20 @@ export interface Dashboard {
     page: Totals;
     doc: Totals;
     prev: Totals | null;
-    series: SplitPoint[];
+    series: Point[];
     allTime: Totals & { firstDay: string | null };
   };
   site: SectionStats;
   course: SectionStats & { parts: PartRow[]; modules: ModuleRow[] };
   /** Visitor-days with page views in both sections. */
   both: number;
-  countries: AudienceRow[];
-  browsers: AudienceRow[];
+  /** Visitor-days that opened any page beyond the homepage. */
+  engaged: number;
+  /** Where each visitor-day came from: the referrer of its first page in
+   *  either section, '' when the browser named none. */
+  sources: ReaderRow[];
+  countries: ReaderRow[];
+  browsers: ReaderRow[];
   /** Page views and visitor-days the crawler rule left out of the period. */
   crawl: Totals;
   zoneLabel: string;

@@ -82,6 +82,11 @@ export function isHosting(asOrganization: unknown): boolean {
   return typeof asOrganization === 'string' && HOSTING.test(asOrganization);
 }
 
+/** Whether the request carries the author's own-visit cookie, which the
+ *  dashboard sets (ownVisitCookie in stats/src/access.ts) in a browser that
+ *  has opened it. A visitor who sends it only leaves themselves out. */
+export const isOwnVisit = (cookie: string | null): boolean => (cookie ?? '').split(';').some((part) => part.trim() === 'own_visit=1');
+
 /** Whether the request carries what a browser sends when a reader opens a
  *  page: an Accept-Language header and Sec-Fetch-Dest "document". Safari
  *  before 16.4 sends no Sec-Fetch headers, so their absence counts against

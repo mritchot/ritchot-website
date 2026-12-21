@@ -1,6 +1,7 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { verifyAccess } from '../src/access.ts';
+import { ownVisitCookie, verifyAccess } from '../src/access.ts';
+import { isOwnVisit } from '../../src/worker/lib.ts';
 
 const TEAM = 'team.example.test';
 const AUD = 'aud-1';
@@ -50,6 +51,13 @@ const k1 = await keyPair('k1');
 const k2 = await keyPair('k2');
 const good = { exp: now() + 600, iss: `https://${TEAM}`, aud: AUD };
 const hdr = (kid) => ({ alg: 'RS256', typ: 'JWT', kid });
+
+test('the collector knows the own-visit cookie the dashboard sets', () => {
+  const cookie = ownVisitCookie('site.example');
+  assert.equal(cookie, 'own_visit=1; Domain=site.example; Path=/; Max-Age=34560000; Secure; HttpOnly; SameSite=Lax');
+  assert.equal(isOwnVisit(`a=b; ${cookie.split(';')[0]}`), true);
+  for (const other of [null, '', 'own_visit=0', 'not_own_visit=1']) assert.equal(isOwnVisit(other), false, String(other));
+});
 
 test('DEV=1 bypasses verification; unset config refuses', async () => {
   assert.equal(await verifyAccess(req('x'), { ...env, DEV: '1' }), true);

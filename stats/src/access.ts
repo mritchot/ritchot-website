@@ -64,6 +64,14 @@ function cookie(request: Request, name: string): string | null {
   return null;
 }
 
+/** The cookie that leaves the author's own visits out of the counts, for the
+ *  site and its subdomains. The dashboard sets it once Access lets the author
+ *  in, and the collector (isOwnVisit in src/worker/lib.ts) skips any request
+ *  that carries it. It holds no code and proves nothing. 400 days is the
+ *  longest a browser keeps one, and each visit here starts them again. */
+export const ownVisitCookie = (host: string): string =>
+  `own_visit=1; Domain=${host}; Path=/; Max-Age=${400 * 86400}; Secure; HttpOnly; SameSite=Lax`;
+
 export async function verifyAccess(request: Request, env: Env): Promise<boolean> {
   if (env.DEV === '1') return true;
   const team = env.ACCESS_TEAM_DOMAIN;

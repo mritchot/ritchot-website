@@ -444,7 +444,7 @@ body > header {
 main {
   flex: 1;
   align-content: start;
-  padding-block: 4rem 0;
+  padding-block: 2.75rem 0;
 }
 
 .span.head {
@@ -460,7 +460,7 @@ main {
 /* one row of a section: content in the text column, figures in the note
    column from 80.75em; below that the figures follow the content */
 .blk {
-  margin-block-start: 2.2rem;
+  margin-block-start: 1.4rem;
 }
 
 /* blocks and rows carry .span too; this must outrank .span > .span */
@@ -664,8 +664,8 @@ details.toc-inline > summary.label {
   .rail-area {
     display: block;
     grid-column: rail;
-    /* the title (row 1) through Counting (row 7) */
-    grid-row: 1 / 8;
+    /* the title (row 1) through Counting (row 8) */
+    grid-row: 1 / 9;
     align-self: stretch;
   }
 
@@ -688,24 +688,25 @@ details.toc-inline > summary.label {
 
   .head { grid-row: 1; }
   #overview { grid-row: 2; }
-  #site { grid-row: 3; }
-  #course { grid-row: 4; }
-  #audience { grid-row: 5; }
-  #visitors { grid-row: 6; }
-  #counting { grid-row: 7; }
+  #from { grid-row: 3; }
+  #read { grid-row: 4; }
+  #visitors { grid-row: 5; }
+  #course { grid-row: 6; }
+  #more { grid-row: 7; }
+  #counting { grid-row: 8; }
 }
 
 /* --- sections --- */
 
 .sect {
-  margin-block-start: 3.6rem;
+  margin-block-start: 2.2rem;
 }
 
 .sect > .rule {
   grid-column: text-start / note-end;
   border: 0;
   border-block-start: 1px solid var(--line);
-  margin-block-end: 1.2rem;
+  margin-block-end: 0.9rem;
 }
 
 .sect > .rule + .blk {
@@ -729,7 +730,7 @@ figcaption h3 {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   grid-template-rows: auto auto auto;
   column-gap: 1.25rem;
-  margin-block-end: 2rem;
+  margin-block-end: 1.4rem;
 }
 
 .fig {
@@ -800,14 +801,12 @@ figcaption h3 {
   vector-effect: non-scaling-stroke;
 }
 
-/* the main website in indigo, the course in ink */
-.chart .u,
-.chart .s-course {
+/* the whole site in indigo, the course in ink */
+.chart .u {
   fill: var(--ink);
 }
 
-.chart.ai .u,
-.chart .s-main {
+.chart.ai .u {
   fill: var(--ai);
 }
 
@@ -819,21 +818,12 @@ figcaption h3 {
   shape-rendering: crispEdges;
 }
 
-.chart .bars .u.partial,
-.chart .bars .s-course.partial {
+.chart .bars .u.partial {
   stroke: var(--ink);
 }
 
-.chart.ai .bars .u.partial,
-.chart .bars .s-main.partial {
+.chart.ai .bars .u.partial {
   stroke: var(--ai);
-}
-
-/* keeps ink and indigo apart, which measure under 3:1 against each other */
-.chart .gap {
-  stroke: var(--ground);
-  stroke-width: 1;
-  vector-effect: non-scaling-stroke;
 }
 
 /* one slot per bar, so each label sits under its bar */
@@ -883,23 +873,15 @@ figcaption h3 {
   margin-inline-start: 0.6em;
 }
 
-.sw.u,
-.sw.s-course {
+.sw.u {
   background: var(--ink);
 }
 
-.sw.u.ai,
-.sw.s-main {
+.sw.u.ai {
   background: var(--ai);
 }
 
-/* the running bucket: a section key in its series color; the overview's
-   bars are both colors, so its key stays neutral */
-.sw.out {
-  background: color-mix(in srgb, var(--ink-soft) 40%, transparent);
-  box-shadow: inset 0 0 0 1px var(--ink-soft);
-}
-
+/* the running bucket, in its series color */
 .sw.out.ink {
   background: color-mix(in srgb, var(--ink) 40%, transparent);
   box-shadow: inset 0 0 0 1px var(--ink);
@@ -1205,8 +1187,8 @@ svg.bar rect {
 }
 
 /* The time is a line above the entry, in the text column, at every width;
-   from 85em the rail beside it keeps the contents. A one-step row shows
-   its meta under the entry; a row that opens carries its meta inside the
+   from 85em the rail beside it keeps the contents. A row that
+   lists every page shows its meta under them; a row that opens carries its meta inside the
    summary, so it stays above the steps. */
 .vrow > .v-rail {
   grid-row: 1;
@@ -1245,21 +1227,12 @@ svg.bar rect {
   margin-inline-start: calc(-1.2em / 1.15);
 }
 
-/* the gaps between entry, count and tag sit on the trailing side, so a
-   count or tag that wraps starts flush with the text column */
+/* the gap between the pages and the count sits on the trailing side, so a
+   count that wraps starts flush with the text column */
 .entry {
-  font-weight: 600;
   overflow-wrap: anywhere;
   margin-inline-end: 0.4rem;
   transition: color 120ms ease-out;
-}
-
-a.entry {
-  text-decoration-line: none;
-}
-
-a.entry:hover {
-  text-decoration-line: underline;
 }
 
 .visitor > summary:hover .entry {
@@ -1268,12 +1241,6 @@ a.entry:hover {
 
 .count {
   margin-inline-end: 0.4rem;
-  white-space: nowrap;
-}
-
-.tag {
-  padding-inline: 0.35em;
-  border: 1px solid var(--line);
   white-space: nowrap;
 }
 
@@ -1359,7 +1326,7 @@ a.entry:hover {
 /* --- footer (Footer.astro) --- */
 
 body > footer {
-  margin-block-start: 4rem;
+  margin-block-start: 2.75rem;
   border-block-start: 1px solid var(--line);
   font-family: var(--font-mono);
   font-size: var(--text--1);
@@ -1613,19 +1580,6 @@ body > footer .rights {
   }
 }
 
-/* audience tables below 47.5em: the bar drops and the figures narrow, so
-   the name column keeps room for whole words */
-@media (max-width: 47.49em) {
-  .aud .bar {
-    display: none;
-  }
-
-  .aud td.n,
-  .aud th.n {
-    inline-size: 3.1rem;
-  }
-}
-
 /* the smallest phones: date labels a step smaller so a week's fit, and
    three-digit heat cells fit their column */
 @media (max-width: 22.49em) {
@@ -1641,18 +1595,6 @@ body > footer .rights {
 
   .fig .nw {
     white-space: normal;
-  }
-
-  /* the audience figures take half the padding, and the last one, beside
-     the hidden bar column, none at the end, so the tables stay inside the
-     content box */
-  .aud th.n,
-  .aud td.n {
-    padding-inline: 0.15rem;
-  }
-
-  .aud .n:nth-last-child(2) {
-    padding-inline-end: 0;
   }
 }
 

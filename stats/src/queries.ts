@@ -203,6 +203,8 @@ export async function loadDashboard(
     site: { ...agg.site, prev: p?.site ?? null, allTime: allTime.site },
     course: { ...agg.course, prev: p?.course ?? null, allTime: allTime.course },
     both: agg.both,
+    engaged: agg.engaged,
+    sources: agg.sources,
     countries: agg.countries,
     browsers: agg.browsers,
     crawl: rows<Totals>('crawl')[0] ?? { views: 0, uniques: 0 },

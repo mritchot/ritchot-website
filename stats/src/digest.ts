@@ -1,16 +1,13 @@
 import { BURST_SEC } from './queries.ts';
-import { CAPPED, niceMax, sitePath } from './render.ts';
-import { COURSE_PREFIX, isCourse, pathLabel } from './sections.ts';
+import { CAPPED, niceMax, PAGES_SHOWN, sitePath, VISITORS_SHOWN } from './render.ts';
+import { allDocs, COURSE_NAME, COURSE_PREFIX, pageLabel, pagesRead, readersFirst } from './sections.ts';
 import type {
-  AudienceRow,
   Dashboard,
   HourStat,
   ModuleRow,
-  NameRow,
-  PartRow,
   PathRow,
   Point,
-  SectionStats,
+  ReaderRow,
   SpikeConfig,
   Totals,
   VisitorDay,
@@ -58,10 +55,6 @@ export function detectSpikes(
 /** Rows in each ranked table, as on the dashboard before its disclosure. */
 const TOP = 10;
 
-/** Visitor-days listed. The dashboard lists 20 before its disclosure; the
- *  mail lists 10, as many as a ranked table. */
-const VISITORS_SHOWN = 10;
-
 /** Gmail clips a message whose HTML passes 102 KB and hides the rest behind
  *  a link. Past this many bytes, weeklyMail takes the next step of FITS
  *  until the HTML fits: fewer visitor-days, then fewer rows in each table,
@@ -73,8 +66,8 @@ const VISITORS_SHOWN = 10;
  *  other growth. */
 const HTML_BUDGET = 95_000;
 const NAME_CUT = 60;
-/** The longest country, browser or referrer in a visitor-day's line, in
- *  code points. A longer name has no break inside it and would widen the
+/** The longest country or referrer in a visitor-day's line, in code
+ *  points. A longer name has no break inside it and would widen the
  *  mail past a 320px phone. */
 const VISIT_CUT = 36;
 
@@ -97,7 +90,6 @@ const FITS: readonly Fit[] = [
   { top: 5, shown: 5, cut: NAME_CUT, links: false },
   { top: 1, shown: 1, cut: NAME_CUT, links: false },
 ];
-
 
 const plural = (n: number, one: string, many = `${one}s`): string => `${fmt(n)} ${n === 1 ? one : many}`;
 
@@ -143,15 +135,14 @@ const HEAT = {
 } as const;
 
 /** Class names the dark palette targets: ground, ink and soft text,
- *  hairlines, the chart's half line across a short bar, the three bar fills
- *  (ink, indigo, table rows), and the four heat steps. */
+ *  hairlines, the chart's half line across a short bar, the two bar fills
+ *  (the chart, table rows), and the four heat steps. */
 const DARK_RULES: readonly (readonly [cls: string, prop: 'color' | 'background-color' | 'border-color', value: string])[] = [
   ['bg', 'background-color', DARK.ground],
   ['ink', 'color', DARK.ink],
   ['soft', 'color', DARK.soft],
   ['rule', 'border-color', DARK.line],
   ['bl', 'background-color', DARK.line],
-  ['bi', 'background-color', DARK.ink],
   ['ba', 'background-color', DARK.ai],
   ['bf', 'background-color', DARK.faint],
   ...HEAT.dark.map((v, i) => [`h${i + 1}`, 'background-color', v] as const),
@@ -200,7 +191,7 @@ const SCALE = {
   fk: ['font-size', [0.69, 0.75, 0.75]], // figure labels
   fn: ['font-size', [1.6, 1.95, 1.95]], // figure numerals
   fd: ['font-size', [0.65, 0.68, 0.68]], // figure details
-  sw: ['width;height', [0.525, 0.525, 0.525]], // legend swatches, 0.7em of a label
+  sw: ['width;height', [0.525, 0.525, 0.525]], // the heat legend's swatches, 0.7em of a label
   // space
   mt: ['padding-top', [0.9, 0.9, 0.9]], // the masthead, below 1024px
   mb: ['padding-bottom', [0.75, 0.75, 0.75]],
@@ -208,14 +199,14 @@ const SCALE = {
   fr: ['padding-top;padding-bottom', [0.715, 0.715, 0.715]], // a footer row, 2.75rem tall
   fpt: ['padding-top', [0.25, 0.25, 0.25]], // the footer, below 1024px
   fpb: ['padding-bottom', [0.35, 0.35, 0.35]],
-  top: ['margin-top', [2, 2, 4]], // the masthead rule to the title
-  sect: ['margin-top', [3.6, 3.6, 3.6]], // between sections
-  hr: ['padding-top', [1.2, 1.2, 1.2]], // a section's rule to its heading
-  blk: ['margin-top', [2.2, 2.2, 2.2]], // between the blocks of a section
-  fig: ['margin-top', [2, 2, 2]], // the figures to the chart
+  top: ['margin-top', [2, 2, 2.75]], // the masthead rule to the title
+  sect: ['margin-top', [2.2, 2.2, 2.2]], // between sections
+  hr: ['padding-top', [0.9, 0.9, 0.9]], // a section's rule to its heading
+  blk: ['margin-top', [1.4, 1.4, 1.4]], // between the blocks of a section
+  fig: ['margin-top', [1.4, 1.4, 1.4]], // the figures to the chart
   gap: ['padding-right', [0.5, 1.25, 1.25]], // between figures
   hc: ['width', [1.9, 3.6, 11]], // the module column
-  foot: ['padding-bottom', [4, 4, 4]], // the content to the footer rule
+  foot: ['padding-bottom', [2.75, 2.75, 2.75]], // the content to the footer rule
 } as const;
 type Key = keyof typeof SCALE;
 
@@ -238,8 +229,7 @@ const sz = (k: Key): string => decl(k, 0);
 const FOOT_GAP = 17;
 
 /** The two wider steps of the scale. From 481px the module column shows its
- *  heading, and from 760px the module names in full and the audience bars
- *  (w-b). From 1024px the masthead and footer join into one row each (w-r
+ *  heading, and from 760px the module names in full. From 1024px the masthead and footer join into one row each (w-r
  *  cells, w-ra aligned right, the footer's w-a table at its own width), and
  *  the footer's copyright and link take the hairline between them (w-p,
  *  w-h), with the dashboard's spacing for that layout. All as on the
@@ -251,7 +241,7 @@ const WIDE_CSS = [
     ...(Object.keys(SCALE) as Key[]).map((k) => `.t-${k}{${decl(k, band, '!important')}}`),
     ...(band === 1
       ? ['.w-c{display:inline!important}']
-      : ['.w-l{display:inline!important}', '.w-s{display:none!important}', '.w-b{display:table-cell!important}']),
+      : ['.w-l{display:inline!important}', '.w-s{display:none!important}']),
     '}',
   ]),
   '@media (min-width: 1024px){',
@@ -315,8 +305,8 @@ const cl = (...names: string[]): string => {
 
 /** A link in the ink with no underline, as the dashboard's table names and
  *  masthead. `html` is already escaped. */
-const inkLink = (href: string, html: string, style = '', cls = ''): string =>
-  `<a${cl('ink', cls)} href="${esc(href)}" style="color:${LIGHT.ink};text-decoration:none${style}">${html}</a>`;
+const inkLink = (href: string, html: string, style = ''): string =>
+  `<a class="ink" href="${esc(href)}" style="color:${LIGHT.ink};text-decoration:none${style}">${html}</a>`;
 
 /** A link in the soft ink with no underline, as the dashboard's range and
  *  footer links. The cell around it sets the type. It keeps to one line
@@ -470,32 +460,22 @@ function figuresHtml(figs: Fig[]): string {
   ].join('\n');
 }
 
-/** Chart fills, as on the dashboard: indigo for the main website, ink for
- *  the course. */
-type Fill = 'bi' | 'ba';
-
-interface Seg {
-  value: number;
-  cls: Fill;
-}
-
 /** Each half of the plot in px. The plot runs 2 * HALF + 1 px from the
  *  baseline to the top line: the dashboard's 8.5rem phone plot. */
 const HALF = 71;
 /** A y label's height; it centers on its line. */
 const Y_LABEL = 12;
-const FILL = { bi: LIGHT.ink, ba: LIGHT.ai, bg: LIGHT.ground, bl: LIGHT.line };
+const FILL = { ba: LIGHT.ai, bl: LIGHT.line };
 
-/** A column chart drawn with table cells, since Gmail shows no SVG, on the
+/** Visitors per day, a column chart drawn with table cells, since Gmail shows no SVG, on the
  *  dashboard's pattern: the scale's top, half and 0 on a y axis, hairlines
  *  at those three, and a slot per day with its bar and its date, the month
  *  on each. A bar's cell spans both halves of the plot, so the half line
- *  passes behind it. Segments stack from the bottom in the order given,
- *  with a 1px ground line between two. The digest's week has seven days,
- *  so every day has a label, and on a phone every other one drops. */
-function chartHtml<T extends Point>(points: readonly T[], segs: (p: T) => Seg[]): string {
+ *  passes behind it. The digest's week has seven days, so every day has a
+ *  label, and on a phone every other one drops. */
+function chartHtml(points: readonly Point[]): string {
   const n = Math.max(points.length, 1);
-  const max = niceMax(Math.max(1, ...points.map((p) => segs(p).reduce((s, g) => s + g.value, 0))));
+  const max = niceMax(Math.max(1, ...points.map((p) => p.uniques)));
   const full = 2 * HALF + 1;
   const slot = 100 / n;
   // 70% of the slot, and no wider than the dashboard's 57 of 720 units
@@ -506,32 +486,11 @@ function chartHtml<T extends Point>(points: readonly T[], segs: (p: T) => Seg[])
   // light fill is the bgcolor attribute, which the dark classes override
   const run = (cls: keyof typeof FILL | '', h: number): string =>
     `<tr><td${cl(cls)} height="${h}"${cls ? ` bgcolor="${FILL[cls]}"` : ''}></td></tr>`;
-  const bar = (p: T): string => {
-    // each segment's top in px: at least 1px over the one under it, and no
-    // higher than the plot, so a segment the 1px floor would push past the
-    // top takes its pixel from the segment under it
-    const drawn = segs(p).filter((g) => g.value > 0);
-    const tops: number[] = [];
-    let cum = 0;
-    for (const g of drawn) {
-      cum += g.value;
-      tops.push(Math.max((tops.at(-1) ?? 0) + 1, Math.round((cum / max) * full)));
-    }
-    for (let i = tops.length - 1; i >= 0; i -= 1) tops[i] = Math.min(tops[i], i < tops.length - 1 ? tops[i + 1] - 1 : full);
-    // built from the baseline up, so each run goes on top of the last
-    const runs: string[] = [];
-    let top = 0;
-    drawn.forEach((g, i) => {
-      let h = tops[i] - top;
-      if (runs.length && h > 1) {
-        runs.unshift(run('bg', 1));
-        h -= 1;
-      }
-      runs.unshift(run(g.cls, h));
-      top = tops[i];
-    });
+  const bar = (p: Point): string => {
+    const h = p.uniques > 0 ? Math.max(1, Math.round((p.uniques / max) * full)) : 0;
+    const runs = h ? [run('ba', h)] : [];
     // a bar under the half line leaves the line across its slot
-    if (top <= HALF) runs.unshift(run('bl', 1), ...(top < HALF ? [run('', HALF - top)] : []));
+    if (h <= HALF) runs.unshift(run('bl', 1), ...(h < HALF ? [run('', HALF - h)] : []));
     return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="font-size:0;line-height:0">${runs.join('')}</table>`;
   };
   const first = (i: number): string => (i ? '' : ` height="${HALF}"`);
@@ -569,30 +528,15 @@ function chartHtml<T extends Point>(points: readonly T[], segs: (p: T) => Seg[])
   );
 }
 
-/** A legend key: the swatch and its name kept on one line. */
-const key = (cls: Fill, name: string, first = true): string =>
-  `<span style="white-space:nowrap${first ? '' : ';margin-left:8px'}"><span class="${cls} t-sw" style="display:inline-block;${sz(
-    'sw',
-  )};margin-right:5px;vertical-align:-1px;background-color:${FILL[cls]}"></span>${esc(name)}</span>`;
-
 interface Row {
   /** HTML, already escaped. */
   name: string;
   cells: string[];
   /** The figure the row's bar shows. */
   bar?: number;
-  /** A row group's heading across the table: the name only. */
-  group?: boolean;
-  /** The first row of a group with no heading: it stands a heading's space
-   *  apart from the rows above. */
-  gap?: boolean;
 }
 
 interface TableOpts {
-  /** The bar column shows from 760px only, as in the dashboard's audience
-   *  tables, which have four figure columns; a client that drops <style>
-   *  keeps the phone layout without it. */
-  narrowBars?: boolean;
   /** Names that may be one long unbroken string break anywhere: paths,
    *  referrer hosts, documents, and browsers, which the collector takes
    *  from what visitors send. Countries and course parts are fixed names
@@ -619,32 +563,24 @@ function tableHtml(head: string[], rows: Row[], o: TableOpts = {}): string {
   if (!rows.length) return EMPTY;
   const max = rows.reduce((m, r) => Math.max(m, r.bar ?? 0), 1);
   const tr = `<tr valign="baseline" style="border-bottom:${RULE}">`;
-  const hide = o.narrowBars ? 'w-b' : '';
-  const off = o.narrowBars ? 'display:none;' : '';
   const first = 'padding:7px 5px 7px 0';
-  // a group heading's top padding, over a row with no heading
-  const gapped = 'padding:19px 5px 7px 0';
   const th = head
     .map(
       (h, i) =>
-        `<th class="soft t-s"${i ? ` align="right" width="${FIG_W}"` : ' align="left"'} style="${i ? '' : `${first};`}${sz(
+        `<th class="soft t-s"${i ? ` align="right" width="${FIG_W}"` : ' align="left"'} style="${i ? 'white-space:nowrap' : first};${sz(
           's',
         )};font-weight:400;color:${LIGHT.soft}">${esc(h)}</th>`,
     )
     .join('');
-  const barHead = `<th${cl(hide)} width="${BAR_W}"${off ? ` style="${off}"` : ''}></th>`;
+  const barHead = `<th width="${BAR_W}"></th>`;
   const name = `${first};font-family:${SERIF}${o.anywhere ? ';word-break:break-word' : ''}`;
-  const cols = head.length + 1;
-  const body = rows.map((r, i) => {
-    if (r.group) {
-      return `${tr}<td class="soft t-s" colspan="${cols}" style="padding:${i ? 19 : 10}px 0 7px;${sz('s')};color:${LIGHT.soft}">${r.name}</td></tr>`;
-    }
+  const body = rows.map((r) => {
     const pct = Math.round(((r.bar ?? 0) / max) * 100);
     // Outlook for Windows ignores a div's width, so it hides the bar
-    const bar = `<td${cl(hide)} style="${off}padding-right:0">${
+    const bar = `<td style="padding-right:0">${
       pct > 0 ? `<div class="bf" style="width:${pct}%;height:6px;background-color:${LIGHT.faint};mso-hide:all"></div>` : ''
     }</td>`;
-    return `${tr}<td style="${r.gap && i ? name.replace(first, gapped) : name}">${r.name}</td>${r.cells.map((c) => `<td align="right">${esc(c)}</td>`).join('')}${bar}</tr>`;
+    return `${tr}<td style="${name}">${r.name}</td>${r.cells.map((c) => `<td align="right">${esc(c)}</td>`).join('')}${bar}</tr>`;
   });
   return [
     `<table width="100%" cellpadding="5" cellspacing="0" border="0" class="ink rt t-t" style="border-collapse:collapse;font-family:${MONO};${sz(
@@ -656,9 +592,9 @@ function tableHtml(head: string[], rows: Row[], o: TableOpts = {}): string {
   ].join('\n');
 }
 
-/** "8 pages", or "10 of 23 pages" when the table shows the top rows only. */
+/** "10 of 23 pages" when a table shows the top rows only, or nothing. */
 const countText = (top: number, n: number, one: string, many?: string): string =>
-  n > top ? `${fmt(top)} of ${plural(n, one, many)}` : plural(n, one, many);
+  n > top ? `${fmt(top)} of ${plural(n, one, many)}` : '';
 
 type NoteItem = readonly [term: string, lines: string[]];
 
@@ -666,8 +602,8 @@ type NoteItem = readonly [term: string, lines: string[]];
  *  and one to a row on a phone, 12px apart, the dashboard's 0.7rem gap.
  *  Nothing follows the last note, so the next block's margin alone sets the
  *  space below; the empty cells that fill out the last row have no height
- *  once stacked. The notes stand a block apart from the chart's legend,
- *  where the dashboard has its per-day row. */
+ *  once stacked. The notes stand a block apart from the figures or chart
+ *  above them, where the dashboard has its per-day row. */
 function notesHtml(items: readonly NoteItem[]): string {
   const last = items.length - 1;
   const lastRow = last - (last % 3);
@@ -690,7 +626,6 @@ function notesHtml(items: readonly NoteItem[]): string {
  *  Windows shows a hidden span unless mso-hide says otherwise. A cell's
  *  light shade is its bgcolor, which the dark classes override. */
 function heatHtml(modules: ModuleRow[]): string {
-  if (!modules.some((m) => m.cells.some(Boolean))) return EMPTY;
   const cols = Math.max(...modules.map((m) => m.cells.length));
   const step = (v: number, base: number): number => {
     const s = v / base;
@@ -771,41 +706,34 @@ function sectionFigures(page: Totals, doc: Totals, prev: Totals | null, firstDay
   };
 }
 
-const allTimeLines = (t: Totals): string[] => [plural(t.views, 'view'), `${fmt(t.uniques)} total visitors`];
+const allTimeLines = (t: Totals): string[] => [`${fmt(t.uniques)} total visitors`, plural(t.views, 'view')];
 
-/** The course's downloads are named from the course root, as on the
- *  dashboard. */
-const courseDoc = (p: string): string => (p.startsWith(COURSE_PREFIX) ? p.slice(COURSE_PREFIX.length) : p);
-
-/** One visitor-day in the Visitors list: the entry time in the zone, the
- *  entry page, its page count and section, and country, browser and
- *  referrer, as on the dashboard. Text, cleaned. */
+/** One visitor-day in the Latest visitors list, as on the dashboard: the
+ *  entry time in the zone, the pages opened in order, how many more there
+ *  were, and the country and source. Names are cleaned. */
 interface Visit {
   time: string;
-  path: string;
-  entry: string;
-  pages: string;
-  tag: string;
+  /** `path` stays whole, for the link. */
+  steps: { path: string; name: string; done: string }[];
+  more: string;
   meta: string;
 }
 
-/** `short` cleans a name and cuts it to the mail's length. The path stays
- *  whole, for the link. */
+/** `short` cleans a name and cuts it to the mail's length. */
 function visit(v: VisitorDay, offsetSec: number, short: (s: string) => string): Visit {
-  const pages = v.steps.filter((s) => s.kind === 'page');
-  const inCourse = pages.some((s) => isCourse(s.path));
-  const inMain = pages.some((s) => !isCourse(s.path));
-  const path = pages[0]?.path ?? v.steps[0]?.path ?? '';
   const at = new Date(v.first * 1000);
+  const more = v.steps.length - PAGES_SHOWN;
   return {
     time: `${shortDate(dayInZone(at, offsetSec))}, ${hhmmInZone(at, offsetSec)}`,
-    path: clean(path),
-    entry: short(pathLabel(path)),
-    pages: plural(pages.length, 'page'),
-    tag: inCourse && inMain ? 'Both' : inCourse ? 'Course' : 'Main',
-    meta: [countryName(v.country), v.browser, v.referrer ?? 'Direct'].map((s) => cutName(short(s), VISIT_CUT)).join(' · '),
+    steps: v.steps
+      .slice(0, PAGES_SHOWN)
+      .map((s) => ({ path: s.path, name: short(pageLabel(s.path)), done: s.kind === 'doc' ? 'downloaded ' : '' })),
+    more: more > 0 ? `and ${fmt(more)} more` : '',
+    meta: [countryName(v.country), v.referrer || DIRECT].map((s) => cutName(short(s), VISIT_CUT)).join(' · '),
   };
 }
+
+const DIRECT = 'Direct or unknown';
 
 /** `now` is when the figures are read, for the "As of" line; the cron
  *  builds the mail as it reads them. A mail whose HTML passes the budget is
@@ -836,35 +764,33 @@ function buildWeekly(d: Dashboard, site: string, dashboard: string, now: Date, f
     sectionFigures(s.page, s.doc, s.prev, s.allTime.firstDay, since, until);
   const overviewFigs = figs(t);
   const subject = `${site} weekly: ${fmt(t.page.uniques)} total visitors, ${overviewFigs.perDay} per day, ${fmt(t.page.views)} views (${span})`;
-  const countries = d.countries.map((c) => ({ ...c, name: countryName(c.name || null) }));
   const visits = d.visitors.slice(0, shown).map((v) => visit(v, d.offsetSec, short));
-  const count = (n: number, one: string, many?: string): string => countText(top, n, one, many);
-  const countLine = (n: number, one: string, many?: string): string => (n ? label(esc(count(n, one, many)), '11px 0 0') : '');
-  /** The share of unknown countries or other browsers, as the dashboard
-   *  notes it under each audience table. */
-  const unknown = (rows: AudienceRow[], name: string, word: string): string[] => {
-    const u = rows.find((r) => r.name === name)?.uniques ?? 0;
-    return u > 0 ? [`${word} ${pctOf(u, t.page.uniques)}`] : [];
-  };
-  const unknownCountries = unknown(d.countries, '', 'Unknown');
-  const otherBrowsers = unknown(d.browsers, 'Other', 'Other');
-
+  const overview: Fig[] = [
+    overviewFigs.visitors,
+    { k: 'Read past the homepage', n: d.engaged, d: [['', `${pctOf(d.engaged, t.page.uniques)} of visitors`]] },
+    overviewFigs.views,
+  ];
   const overviewNote: NoteItem[] = [
-    ['Main website', [`${plural(d.site.page.views, 'view')} (${pctOf(d.site.page.views, t.page.views)})`]],
-    ['AI literacy course', [`${plural(d.course.page.views, 'view')} (${pctOf(d.course.page.views, t.page.views)})`]],
-    ['Read both sections', [plural(d.both, 'visitor-day')]],
     [`All time${t.allTime.firstDay ? `, since ${shortDate(t.allTime.firstDay)}` : ''}`, allTimeLines(t.allTime)],
   ];
   if (d.crawl.views) overviewNote.push(['Left out', [`${fmt(d.crawl.views)} crawler page views`]]);
-  const sectionNote = (s: SectionStats): NoteItem[] => [
-    ['Share of all views', [pctOf(s.page.views, t.page.views)]],
-    ['All time', allTimeLines(s.allTime)],
-    ['Counting since', [s.allTime.firstDay ? shortDate(s.allTime.firstDay) : 'No views yet']],
-  ];
-  const siteNote = sectionNote(d.site);
+  const countries = readersFirst(d.countries).map((r) => ({ ...r, name: short(countryName(r.name || null)) }));
+  const sources = readersFirst(d.sources);
+  const read = pagesRead(d);
+  const readName = (path: string): string => (path === COURSE_PREFIX ? COURSE_NAME : short(pageLabel(path)));
+  const docs = allDocs(d);
+  // the dashboard folds the course; mail cannot, so it gives the course's
+  // figures and what was opened, and leaves the rest to the dashboard
+  const course = d.course;
+  const parts = course.parts.filter((p) => p.views);
+  const modules = course.modules.filter((m) => m.cells.some(Boolean));
+  const courseFigs = figs(course);
+  const courseRow: Fig[] = [courseFigs.visitors, courseFigs.views, courseFigs.downloads];
   const courseNote: NoteItem[] = [
-    ...sectionNote(d.course),
-    ['Also read the main website that day', [`${fmt(d.both)} of ${plural(d.course.page.uniques, 'visitor-day')}`]],
+    ['Share of all views', [pctOf(course.page.views, t.page.views)]],
+    ['All time', allTimeLines(course.allTime)],
+    ['Counting since', [course.allTime.firstDay ? shortDate(course.allTime.firstDay) : 'No views yet']],
+    ['Also read the main website that day', [`${fmt(d.both)} of ${plural(course.page.uniques, 'visitor-day')}`]],
   ];
   // the dashboard's notes for a range of more than one day, in its words
   const counting = [
@@ -882,181 +808,84 @@ function buildWeekly(d: Dashboard, site: string, dashboard: string, now: Date, f
   const pad = (s: string, n: number): string => s.padStart(n);
   const out: string[] = [];
   const nums = (ns: number[]): string => ns.map((n) => pad(fmt(n), 6)).join(' / ');
-  const figLines = (f: SectionFigures): string[] =>
-    [f.visitors, f.views, f.downloads].map((g) => `  ${g.k.padEnd(24)}${pad(fmt(g.n), 7)}${g.d.length ? `   ${detailText(g)}` : ''}`.trimEnd());
+  const figLines = (fs: Fig[]): string[] =>
+    fs.map((g) => `  ${g.k.padEnd(24)}${pad(fmt(g.n), 7)}${g.d.length ? `   ${detailText(g)}` : ''}`.trimEnd());
   const noteLines = (items: readonly NoteItem[]): string[] => items.map(([k, ls]) => `  ${k}: ${ls.join(', ')}`);
-  /** The chart's figures, one line a day, newest first, as the per-day
-   *  tables. */
-  const dayLines = <T extends Point>(title: string, points: readonly T[], cols: (p: T) => number[]): string[] => [
-    '',
-    `  ${title}`,
-    ...[...points].reverse().map((p) => `    ${longDate(p.label).padEnd(18)}${nums(cols(p))}`),
-  ];
   /** A list. A ranked one, given its noun, shows the top rows and then the
    *  count line the HTML part prints under a cut table. */
   const list = (title: string, cols: string, rows: [number[], string][], noun?: [string, string?]): void => {
     out.push('', `  ${title} (${cols})`);
     for (const [ns, name] of noun ? rows.slice(0, top) : rows) out.push(`    ${nums(ns)}  ${name}`);
     if (!rows.length) out.push('    none');
-    if (noun && rows.length > top) out.push(`    ${count(rows.length, ...noun)}`);
+    const cut = noun ? countText(top, rows.length, ...noun) : '';
+    if (cut) out.push(`    ${cut}`);
   };
   out.push(`${site} stats`, asOf, `${range}. Days in ${d.zoneLabel}.`, ...(d.capped ? [CAPPED] : []), '', 'Overview');
   out.push(
-    ...figLines(overviewFigs),
-    ...dayLines('Per day (main / course / total views)', t.series, (p) => [p.main, p.course, p.views]),
+    ...figLines(overview),
+    '',
+    // the chart's figures, newest first, as the dashboard's per-day table
+    '  Per day (visitors / views)',
+    ...[...t.series].reverse().map((p) => `    ${longDate(p.label).padEnd(18)}${nums([p.uniques, p.views])}`),
     '',
     ...noteLines(overviewNote),
   );
-  const sectionText = (
-    title: string,
-    note: string,
-    s: SectionStats,
-    notes: NoteItem[],
-    docName: (p: string) => string,
-    extra: () => void,
-  ): void => {
-    out.push(
-      '',
-      title,
-      `  ${note}`,
-      ...figLines(figs(s)),
-      ...dayLines('Per day (visitors / views)', s.series, (p) => [p.uniques, p.views]),
-      '',
-      ...noteLines(notes),
-    );
-    extra();
-    list(
-      'Referrers',
-      'visitors / views',
-      s.referrers.map((r) => [[r.uniques, r.views], r.name ? short(r.name) : 'Direct']),
-      ['referrer'],
-    );
-    list(
-      'Downloads',
-      'visitors / downloads',
-      s.docs.map((r) => [[r.uniques, r.views], short(docName(r.path))]),
-      ['document'],
-    );
-  };
-  sectionText('Main website', site, d.site, siteNote, (p) => p, () =>
-    list(
-      'Pages',
-      'visitors / views',
-      d.site.pages.map((p) => [[p.uniques, p.views], short(p.path)]),
-      ['page'],
-    ),
-  );
-  sectionText('AI literacy course', COURSE_PREFIX, d.course, courseNote, courseDoc, () => {
-    // the dashboard's row groups: the course's parts, the decision-maker
-    // series under their heading, and the Other row, which the dashboard
-    // gives no heading, apart from both. A week without course views says
-    // so, as the HTML does
-    const parts = d.course.parts.some((p) => p.views) ? d.course.parts : [];
-    const rows = (g: PartRow['group']): [number[], string][] => parts.filter((p) => p.group === g).map((p) => [[p.uniques, p.views], p.label]);
-    const line = ([ns, name]: [number[], string]): string => `    ${nums(ns)}  ${name}`;
-    list('Course parts', 'visitors / views', rows('course'));
-    const decision = rows('decision');
-    if (decision.length) out.push('    For decision-makers', ...decision.map(line));
-    const other = rows('other');
-    if (other.length) out.push('', ...other.map(line));
-    const modules = d.course.modules.some((m) => m.cells.some(Boolean)) ? d.course.modules : [];
+  const reader = (r: ReaderRow, name: string): [number[], string] => [[r.engaged, r.uniques], name];
+  out.push('', 'Where readers are');
+  list('Countries', 'read on / visitors', countries.map((r) => reader(r, r.name)), ['country', 'countries']);
+  list('Came from', 'read on / visitors', sources.map((r) => reader(r, r.name ? short(r.name) : DIRECT)), ['source']);
+  out.push('', 'What they read');
+  list('Pages', 'visitors / views', read.map((r) => [[r.uniques, r.views], readName(r.path)]), ['page']);
+  out.push('', 'Latest visitors');
+  if (visits.length) out.push(`  Latest ${fmt(visits.length)} of ${plural(t.page.uniques, 'visitor-day')}`);
+  for (const v of visits) {
+    out.push('', `    ${v.time}  ${v.steps.map((s) => s.done + s.name).join(', ')}${v.more ? ` ${v.more}` : ''}`, `    ${v.meta}`);
+  }
+  if (!visits.length) out.push('  none');
+  out.push('', COURSE_NAME, `  ${COURSE_PREFIX}`, ...figLines(courseRow), '', ...noteLines(courseNote));
+  list('Course parts', 'visitors / views', parts.map((p) => [[p.uniques, p.views], p.label]));
+  if (modules.length) {
     out.push('', '  Module sections (visitor-days that opened each section)');
     for (const m of modules) out.push(`    Module ${m.module} · ${m.name}: ${m.cells.map(fmt).join(', ')}`);
-    if (!modules.length) out.push('    none');
-  });
-  out.push('', 'Audience');
-  const audience = (rows: AudienceRow[], name: (r: AudienceRow) => string): [number[], string][] =>
-    rows.map((r) => [[r.uniques, r.main, r.course], `${name(r)} (${pctOf(r.uniques, t.page.uniques)})`]);
-  list('Countries', 'visitors / main / course', audience(countries, (r) => short(r.name)), ['country', 'countries']);
-  out.push(...unknownCountries.map((l) => `    ${l}`));
-  list('Browsers', 'visitors / main / course', audience(d.browsers, (r) => short(r.name)), ['browser']);
-  out.push(...otherBrowsers.map((l) => `    ${l}`));
-  out.push('', 'Visitors');
-  if (visits.length) out.push(`  Latest ${fmt(visits.length)} of ${plural(t.page.uniques, 'visitor-day')}`);
-  for (const v of visits) out.push('', `    ${v.time}  ${v.entry}  ${v.pages}  ${v.tag}`, `    ${v.meta}`);
-  if (!visits.length) out.push('  none');
+  }
+  out.push('', 'Browsers and downloads');
+  list('Browsers', 'visitors', d.browsers.map((r) => [[r.uniques], `${short(r.name)} (${pctOf(r.uniques, t.page.uniques)})`]), ['browser']);
+  list('Downloads', 'visitors / downloads', docs.map((r) => [[r.uniques, r.views], short(r.path)]), ['document']);
   out.push('', 'Counting', ...counting.map((c) => `  ${c}`), '', `Dashboard: ${dashboard}/?r=7`);
 
   // --- HTML part ---
-  const figRow = (f: SectionFigures): string => figuresHtml([f.visitors, f.views, f.downloads]);
+  const countLine = (n: number, one: string, many?: string): string => {
+    const cut = countText(top, n, one, many);
+    return cut ? label(cut, '11px 0 0') : '';
+  };
   /** A page or document's name, linked to it on the site as on the
    *  dashboard, unless this step drops links or the stored path is not a
-   *  site path. `style` and `cls` set the name when it stands outside a
-   *  table cell. */
-  const pageName = (path: string, html: string, style = '', cls = ''): string => {
+   *  site path. */
+  const pageName = (path: string, html: string): string => {
     const p = clean(path);
-    if (fit.links && sitePath(p)) return inkLink(`https://${site}${p}`, html, style, cls);
-    return style || cls ? `<span${cl('ink', cls)} style="color:${LIGHT.ink}${style}">${html}</span>` : html;
+    return fit.links && sitePath(p) ? inkLink(`https://${site}${p}`, html) : html;
   };
   const pathRows = (rows: PathRow[], name: (p: string) => string, bar: 'uniques' | 'views'): Row[] =>
     rows.slice(0, top).map((p) => ({
-      name: pageName(p.path, nameHtml(short(name(p.path)))),
+      name: pageName(p.path, nameHtml(name(p.path))),
       cells: [fmt(p.uniques), fmt(p.views)],
       bar: p[bar],
     }));
-  const refRows = (rows: NameRow[]): Row[] =>
-    rows.slice(0, top).map((r) => ({
-      name: r.name ? hostHtml(short(r.name)) : '<em>Direct</em>',
-      cells: [fmt(r.uniques), fmt(r.views)],
-      bar: r.uniques,
-    }));
-  /** A section's figures, chart, legend and notes. The dashboard folds its
-   *  per-day table under the chart; mail cannot fold, so the HTML leaves it
-   *  to the text part. */
-  const trend = (s: SectionStats, cls: Fill, notes: NoteItem[]): string[] => [
-    figRow(figs(s)),
-    sub('Visitors per day', 'fig', 4),
-    chartHtml(s.series, (p) => [{ value: p.uniques, cls }]),
-    label(key(cls, 'visitors'), '10px 0 0'),
-    notesHtml(notes),
-  ];
-  const sectionTables = (s: SectionStats, docName: (p: string) => string): string[] => [
-    sub('Referrers'),
-    tableHtml(['Referrer', 'Visitors', 'Views'], refRows(s.referrers), { anywhere: true }),
-    countLine(s.referrers.length, 'referrer'),
-    sub('Downloads'),
-    tableHtml(['Document', 'Visitors', 'Downloads'], pathRows(s.docs, docName, 'views'), { anywhere: true }),
-    countLine(s.docs.length, 'document'),
-  ];
-  const partRows = (parts: PartRow[]): string => {
-    if (!parts.some((p) => p.views)) return EMPTY;
-    const group = (g: PartRow['group'], title: string | null): Row[] => {
-      const rs = parts.filter((p) => p.group === g);
-      if (!rs.length) return [];
-      const head: Row[] = title ? [{ name: esc(title), cells: [], group: true }] : [];
-      return [...head, ...rs.map((p, i) => ({ name: esc(p.label), cells: [fmt(p.uniques), fmt(p.views)], bar: p.uniques, gap: !title && !i }))];
-    };
-    return tableHtml(['Part', 'Visitors', 'Views'], [...group('course', 'Course'), ...group('decision', 'For decision-makers'), ...group('other', null)]);
-  };
-  const audienceRows = (rows: AudienceRow[], name: (r: AudienceRow) => string): Row[] =>
-    rows.slice(0, top).map((r) => ({
-      name: nameHtml(short(name(r))),
-      cells: [fmt(r.uniques), fmt(r.main), fmt(r.course), pctOf(r.uniques, t.page.uniques)],
-      bar: r.uniques,
-    }));
-  const audienceNote = (n: number, noun: [string, string?], extra: string[]): string =>
-    n ? label([count(n, ...noun), ...extra].map(esc).join('<br>'), '11px 0 0') : '';
-  // a row per visitor-day under a hairline; the rows do not open to their
-  // steps, which mail cannot fold. Table cells, as Outlook for Windows pads
-  // nothing else.
+  const readerRows = (rows: ReaderRow[], name: (n: string) => string): Row[] =>
+    rows.slice(0, top).map((r) => ({ name: name(r.name), cells: [fmt(r.engaged), fmt(r.uniques)], bar: r.engaged }));
+  // a row per visitor-day under a hairline. Table cells, as Outlook for
+  // Windows pads nothing else.
+  const body = `font-family:${SERIF};${sz('b')};line-height:1.65;word-break:break-word`;
   const visitorRows = visits.length
-    ? [
-        `<table ${TABLE} class="soft t-l" style="${LABEL}">${visits
-          .map(
-            (v, i) =>
-              `<tr><td class="rule" style="padding:${i ? 22 : 25}px 0 11px;border-bottom:${RULE}">${esc(v.time)}<br>` +
-              pageName(
-                v.path,
-                nameHtml(v.entry),
-                `;margin-right:7px;font-family:${SERIF};${sz('b')};line-height:1.65;font-weight:600;word-break:break-word`,
-                't-b',
-              ) +
-              ` <span style="margin-right:7px;white-space:nowrap">${esc(v.pages)}</span> ` +
-              `<span class="rule" style="padding:0 0.35em;border:${RULE};white-space:nowrap">${v.tag}</span><br>${esc(v.meta)}</td></tr>`,
-          )
-          .join('\n')}</table>`,
-      ]
-    : [`<div style="margin-top:14px">${EMPTY}</div>`];
+    ? `<table ${TABLE} class="soft t-l t-blk" style="${LABEL};${sz('blk')}">${visits
+        .map(
+          (v, i) =>
+            `<tr><td class="rule" style="padding:${i ? 11 : 0}px 0 11px;border-bottom:${RULE}">${esc(v.time)}<br>` +
+            `<span class="ink t-b" style="${body};color:${LIGHT.ink}">${v.steps.map((s) => s.done + pageName(s.path, nameHtml(s.name))).join(', ')}</span>` +
+            `${v.more ? ` <span style="white-space:nowrap">${v.more}</span>` : ''}<br>${esc(v.meta)}</td></tr>`,
+        )
+        .join('\n')}</table>`
+    : `<div class="t-blk" style="${sz('blk')}">${EMPTY}</div>`;
 
   const html = htmlPage(subject, site, dashboard, [
     `<h1 class="ink t-h1 t-top" style="margin:0;${sz('top')};${H1}">Stats</h1>`,
@@ -1072,40 +901,42 @@ function buildWeekly(d: Dashboard, site: string, dashboard: string, now: Date, f
       '18px 0 0',
     ),
     ...(d.capped ? [label(esc(CAPPED), '7px 0 0')] : []),
-    section('Overview', '', [
-      figRow(overviewFigs),
-      sub('Views per day by section', 'fig', 4),
-      chartHtml(t.series, (p) => [
-        { value: p.main, cls: 'ba' },
-        { value: p.course, cls: 'bi' },
-      ]),
-      label(`${key('ba', 'main website')} ${key('bi', 'AI literacy course', false)}`, '10px 0 0'),
-      notesHtml(overviewNote),
-    ]),
-    section('Main website', site, [
-      ...trend(d.site, 'ba', siteNote),
-      sub('Pages'),
-      tableHtml(['Page', 'Visitors', 'Views'], pathRows(d.site.pages, (p) => p, 'uniques'), { anywhere: true }),
-      countLine(d.site.pages.length, 'page'),
-      ...sectionTables(d.site, (p) => p),
-    ]),
-    section('AI literacy course', COURSE_PREFIX, [
-      ...trend(d.course, 'bi', courseNote),
-      sub('Course parts'),
-      partRows(d.course.parts),
-      sub('Module sections'),
-      heatHtml(d.course.modules),
-      ...sectionTables(d.course, courseDoc),
-    ]),
-    section('Audience', '', [
+    section('Overview', '', [figuresHtml(overview), sub('Visitors per day', 'fig', 4), chartHtml(t.series), notesHtml(overviewNote)]),
+    section('Where readers are', '', [
       sub('Countries'),
-      tableHtml(['Country', 'Visitors', 'Main', 'Course', 'Share'], audienceRows(countries, (r) => r.name), { narrowBars: true }),
-      audienceNote(d.countries.length, ['country', 'countries'], unknownCountries),
-      sub('Browsers'),
-      tableHtml(['Browser', 'Visitors', 'Main', 'Course', 'Share'], audienceRows(d.browsers, (r) => r.name), { narrowBars: true, anywhere: true }),
-      audienceNote(d.browsers.length, ['browser'], otherBrowsers),
+      tableHtml(['Country', 'Read on', 'Visitors'], readerRows(countries, nameHtml)),
+      countLine(countries.length, 'country', 'countries'),
+      sub('Came from'),
+      tableHtml(['Source', 'Read on', 'Visitors'], readerRows(sources, (n) => (n ? hostHtml(short(n)) : `<em>${DIRECT}</em>`)), { anywhere: true }),
+      countLine(sources.length, 'source'),
     ]),
-    section('Visitors', visits.length ? [`Latest ${fmt(visits.length)}`, `of ${plural(t.page.uniques, 'visitor-day')}`] : '', visitorRows),
+    section('What they read', '', [
+      `<div class="t-blk" style="${sz('blk')}">${tableHtml(['Page', 'Visitors', 'Views'], pathRows(read, readName, 'uniques'), { anywhere: true })}</div>`,
+      countLine(read.length, 'page'),
+    ]),
+    section('Latest visitors', visits.length ? [`Latest ${fmt(visits.length)}`, `of ${plural(t.page.uniques, 'visitor-day')}`] : '', [visitorRows]),
+    section(COURSE_NAME, COURSE_PREFIX, [
+      figuresHtml(courseRow),
+      notesHtml(courseNote),
+      sub('Course parts'),
+      tableHtml(
+        ['Part', 'Visitors', 'Views'],
+        parts.map((p) => ({ name: esc(p.label), cells: [fmt(p.uniques), fmt(p.views)], bar: p.uniques })),
+      ),
+      ...(modules.length ? [sub('Module sections'), heatHtml(modules)] : []),
+    ]),
+    section('Browsers and downloads', '', [
+      sub('Browsers'),
+      tableHtml(
+        ['Browser', 'Visitors', 'Share'],
+        d.browsers.slice(0, top).map((r) => ({ name: nameHtml(short(r.name)), cells: [fmt(r.uniques), pctOf(r.uniques, t.page.uniques)], bar: r.uniques })),
+        { anywhere: true },
+      ),
+      countLine(d.browsers.length, 'browser'),
+      sub('Downloads'),
+      tableHtml(['Document', 'Visitors', 'Downloads'], pathRows(docs, short, 'views'), { anywhere: true }),
+      countLine(docs.length, 'document'),
+    ]),
     section(
       'Counting',
       '',
