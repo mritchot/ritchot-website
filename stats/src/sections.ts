@@ -11,6 +11,7 @@ import type {
   PartRow,
   PathRow,
   Point,
+  ReaderRow,
   SplitPoint,
   Totals,
   TrailRow,
@@ -192,6 +193,8 @@ export interface Aggregate {
   site: SectionCore;
   course: SectionCore & { parts: PartRow[]; modules: ModuleRow[] };
   both: number;
+  engaged: number;
+  sources: ReaderRow[];
   countries: AudienceRow[];
   browsers: AudienceRow[];
   /** The rows in time order, for groupVisitors. */
@@ -231,9 +234,16 @@ interface Audience extends Tally {
   course: Set<string>;
 }
 
-function audienceRows(map: Map<string, Audience>): AudienceRow[] {
+/** How many of `ids` are in `engaged`. */
+function engagedIn(ids: ReadonlySet<string>, engaged: ReadonlySet<string>): number {
+  let n = 0;
+  for (const id of ids) if (engaged.has(id)) n += 1;
+  return n;
+}
+
+function audienceRows(map: Map<string, Audience>, engaged: ReadonlySet<string>): AudienceRow[] {
   return [...map]
-    .map(([name, a]) => ({ name, views: a.views, uniques: a.ids.size, main: a.main.size, course: a.course.size }))
+    .map(([name, a]) => ({ name, views: a.views, uniques: a.ids.size, engaged: engagedIn(a.ids, engaged), main: a.main.size, course: a.course.size }))
     .sort((a, b) => b.uniques - a.uniques || b.views - a.views || byKey(a.name, b.name));
 }
 
@@ -255,6 +265,7 @@ export function aggregate(
   const parts = new Map<string, Tally>();
   const cells = new Map<string, Set<string>>();
   const read = new Map<string, number>();
+  const engaged = new Set<string>();
   const countries = new Map<string, Audience>();
   const browsers = new Map<string, Audience>();
   const audience = (map: Map<string, Audience>, key: string): Audience => {
@@ -270,7 +281,7 @@ export function aggregate(
     if (r.kind !== 'page') continue;
     const sec = isCourse(r.path) ? course : site;
     const id = `${r.day}|${r.visitor}`;
-    if (!sec.entry.has(id)) sec.entry.set(id, r.referrer ?? '');
+    for (const s of [sec, all]) if (!s.entry.has(id)) s.entry.set(id, r.referrer ?? '');
   }
 
   const sorted = [...rows].sort(inOrder);
@@ -296,13 +307,16 @@ export function aggregate(
     // Later pages arrive with no referrer: the collector stores a same-site
     // referrer as none, and the course reports one with a visit's first route
     // only. Each visitor-day counts under the referrer of its first page in
-    // the section, so one visit never splits into Direct.
-    let ref = sec.entry.get(id);
-    if (ref === undefined) {
-      ref = r.referrer ?? '';
-      sec.entry.set(id, ref);
+    // the section, and on the site, so one visit never splits into Direct.
+    for (const s of [sec, all]) {
+      let ref = s.entry.get(id);
+      if (ref === undefined) {
+        ref = r.referrer ?? '';
+        s.entry.set(id, ref);
+      }
+      count(tallyIn(s.referrers, ref), id);
     }
-    count(tallyIn(sec.referrers, ref), id);
+    if (r.path !== '/') engaged.add(id);
     read.set(id, (read.get(id) ?? 0) | (inCourse ? 2 : 1));
     for (const a of [audience(countries, r.country ?? ''), audience(browsers, r.browser)]) {
       count(a, id);
@@ -351,8 +365,10 @@ export function aggregate(
     site: siteCore,
     course: { ...courseCore, parts: partRows, modules },
     both: [...read.values()].filter((v) => v === 3).length,
-    countries: audienceRows(countries),
-    browsers: audienceRows(browsers),
+    engaged: engaged.size,
+    sources: ranked(all.referrers).map(([name, t]) => ({ name, ...t, engaged: engagedIn(all.referrers.get(name)?.ids ?? new Set(), engaged) })),
+    countries: audienceRows(countries, engaged),
+    browsers: audienceRows(browsers, engaged),
     sorted,
   };
 }

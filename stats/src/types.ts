@@ -31,8 +31,8 @@ export interface NameRow extends Totals {
   name: string;
 }
 
-/** A bucket of the overview chart: `views` and `uniques` over both sections,
- *  `main` and `course` the page views of each. */
+/** A bucket of the whole site: `views` and `uniques` over both sections,
+ *  `main` and `course` the page views of each. The digest charts the split. */
 export interface SplitPoint extends Point {
   main: number;
   course: number;
@@ -71,10 +71,15 @@ export interface ModuleRow {
 }
 
 /** A country or browser: visitor-days over both sections, then per section. */
-export interface AudienceRow extends Totals {
-  name: string;
+export interface AudienceRow extends ReaderRow {
   main: number;
   course: number;
+}
+
+/** A country, browser or source, with the visitor-days that opened any page
+ *  beyond the homepage. */
+export interface ReaderRow extends NameRow {
+  engaged: number;
 }
 
 /** Everything the dashboard shows, from loadDashboard. */
@@ -92,6 +97,11 @@ export interface Dashboard {
   course: SectionStats & { parts: PartRow[]; modules: ModuleRow[] };
   /** Visitor-days with page views in both sections. */
   both: number;
+  /** Visitor-days that opened any page beyond the homepage. */
+  engaged: number;
+  /** Where each visitor-day came from: the referrer of its first page in
+   *  either section, '' when the browser named none. */
+  sources: ReaderRow[];
   countries: AudienceRow[];
   browsers: AudienceRow[];
   /** Page views and visitor-days the crawler rule left out of the period. */

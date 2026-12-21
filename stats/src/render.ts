@@ -1,7 +1,6 @@
 import { BURST_SEC, TRAIL_LIMIT } from './queries.ts';
 import { COURSE_PREFIX, isCourse, pathLabel } from './sections.ts';
 import type {
-  AudienceRow,
   Dashboard,
   ModuleRow,
   NameRow,
@@ -9,8 +8,7 @@ import type {
   PathRow,
   Point,
   RangeKey,
-  SectionStats,
-  SplitPoint,
+  ReaderRow,
   Totals,
   Unit,
   VisitorDay,
@@ -31,7 +29,9 @@ export const CAPPED = `Figures count only the newest ${fmt(TRAIL_LIMIT)} views a
 const TOP = 10;
 
 /** Visitor-days listed before the rest of the latest VISITOR_LIMIT fold. */
-const VISITORS_SHOWN = 20;
+const VISITORS_SHOWN = 8;
+/** Pages a visitor's row names before the rest fold. */
+const PAGES_SHOWN = 4;
 
 const LADDER = [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10];
 
@@ -56,10 +56,7 @@ export interface ChartOpts {
   id: string;
   title: string;
   desc: string;
-  /** Main website views (indigo) under course views (ink). Otherwise one
-   *  bar of visitors per bucket. */
-  stacked?: boolean;
-  /** Color of the visitors bar when not stacked. */
+  /** Color of the bars. */
   tone?: 'ink' | 'ai';
   /** The last bucket is still running (today, this hour, this month): it is
    *  drawn with a light fill and an outline. */
@@ -73,7 +70,7 @@ const BAR_MAX = 57;
 /** "today", "this hour" or "this month": the bucket still running. */
 export const current = (unit: Unit): string => (unit === 'hour' ? 'this hour' : unit === 'day' ? 'today' : 'this month');
 
-/** Server-rendered bar chart. The SVG holds only grid lines and bars and
+/** Server-rendered bar chart of visitors per bucket. The SVG holds only grid lines and bars and
  *  stretches to its box, so it reads at any width; axis labels are HTML
  *  beside it, one x label slot per bar so each sits under its bar. Every
  *  bar carries a <title> for hover, and the per-day table below the chart
@@ -83,15 +80,10 @@ export function barChart(points: readonly Point[], unit: Unit, opts: ChartOpts):
   const W = 720;
   const H = 100;
   const n = Math.max(points.length, 1);
-  const split = (p: Point): SplitPoint => p as SplitPoint;
-  const top = (p: Point): number => (opts.stacked ? (split(p).main ?? 0) + (split(p).course ?? 0) : p.uniques);
-  const max = niceMax(Math.max(1, ...points.map(top)));
+  const max = niceMax(Math.max(1, ...points.map((p) => p.uniques)));
   const slot = W / n;
   const bw = Math.max(1, Math.min(slot * 0.7, BAR_MAX));
   const y = (v: number): number => H - (v / max) * H;
-  const rect = (cls: string, x: number, from: number, to: number): string =>
-    to > from ? `<rect class="${cls}" x="${r1(x)}" y="${r1(y(to))}" width="${r1(bw)}" height="${r1(y(from) - y(to))}"/>` : '';
-
   let out = `<title id="${opts.id}-title">${esc(opts.title)}</title><desc id="${opts.id}-desc">${esc(opts.desc)}</desc>`;
   for (const t of [0, 0.5, 1]) {
     const yy = r1(H - t * H);
@@ -100,21 +92,9 @@ export function barChart(points: readonly Point[], unit: Unit, opts: ChartOpts):
   points.forEach((p, i) => {
     const x = i * slot + (slot - bw) / 2;
     const partial = opts.partial && i === points.length - 1;
-    const when = longDate(p.label);
-    const cls = (c: string): string => (partial ? `${c} partial` : c);
-    if (opts.stacked) {
-      const main = split(p).main ?? 0;
-      const course = split(p).course ?? 0;
-      out += `<g><title>${esc(`${when}: ${fmt(main)} main website, ${fmt(course)} course views`)}</title>`;
-      out += rect(cls('s-main'), x, 0, main) + rect(cls('s-course'), x, main, main + course);
-      // a 1px ground line keeps the two segments apart at any scale; an
-      // outlined bar needs none
-      if (main > 0 && course > 0 && !partial) {
-        out += `<line class="gap" x1="${r1(x)}" x2="${r1(x + bw)}" y1="${r1(y(main))}" y2="${r1(y(main))}"/>`;
-      }
-    } else {
-      out += `<g><title>${esc(`${when}: ${fmt(p.uniques)} visitors, ${fmt(p.views)} views`)}</title>`;
-      out += rect(cls('u'), x, 0, p.uniques);
+    out += `<g><title>${esc(`${longDate(p.label)}: ${fmt(p.uniques)} visitors, ${fmt(p.views)} views`)}</title>`;
+    if (p.uniques > 0) {
+      out += `<rect class="${partial ? 'u partial' : 'u'}" x="${r1(x)}" y="${r1(y(p.uniques))}" width="${r1(bw)}" height="${r1(H - y(p.uniques))}"/>`;
     }
     out += '</g>';
   });
@@ -129,7 +109,7 @@ export function barChart(points: readonly Point[], unit: Unit, opts: ChartOpts):
       return `<span${alt}>${esc(shortDate(p.label))}</span>`;
     })
     .join('');
-  const tone = opts.stacked ? ' stack' : opts.tone === 'ai' ? ' ai' : '';
+  const tone = opts.tone === 'ai' ? ' ai' : '';
   // counts are whole: the half line keeps its label only when it is whole
   const mid = Number.isInteger(max / 2) ? fmt(max / 2) : '';
   return (
@@ -252,8 +232,8 @@ const legendKey = (cls: string, name: string): string => `<span class="key"><i c
 
 /** A figure: label, numeral, detail line. `k` and `d` are HTML, already
  *  escaped. */
-const fig = (k: string, n: number, d: string): string =>
-  `<div class="fig"><p class="k label">${k}</p><p class="n">${fmt(n)}</p><p class="d label">${d}</p></div>`;
+const fig = (k: string, n: string, d: string): string =>
+  `<div class="fig"><p class="k label">${k}</p><p class="n">${n}</p><p class="d label">${d}</p></div>`;
 
 /** A phrase that never breaks inside. */
 const nw = (t: string): string => `<span class="nw">${esc(t)}</span>`;
@@ -268,43 +248,40 @@ interface Ctx {
   span: string;
 }
 
-/** Visitors, views and downloads with the per-day average and the change
- *  against the prior period. */
-function figures(page: Totals, doc: Totals, prev: Totals | null, firstDay: string | null, c: Ctx): string {
-  const cmp = (cur: number, p: number | undefined): string[] =>
-    p === undefined ? [] : [`${esc(delta(cur, p))} ${nw('vs prior period')}`];
+/** The change against the prior period, or nothing without one. */
+const change = (cur: number, prev: number | undefined): string[] =>
+  prev === undefined ? [] : [`${esc(delta(cur, prev))} ${nw('vs prior period')}`];
+
+/** The visitors figure, with the per-day average and the change against the
+ *  prior period. */
+function visitorsFig(page: Totals, prev: Totals | null, firstDay: string | null, c: Ctx): string {
+  // The visitor hash rotates daily, so over more than a day the total is
+  // each day's visitors added together; the Counting section says so.
+  if (c.unit === 'hour') return fig('Visitors', fmt(page.uniques), change(page.uniques, prev?.uniques).join(''));
   // The average runs from the later of the period's start and the section's
   // first day, so a section that began inside the period is not divided by
   // days it did not exist.
   const from = c.since && !(firstDay && firstDay > c.since) ? c.since : (firstDay ?? c.today);
   const dayCount = days(from, addDays(c.today, 1)).length;
-  // The visitor hash rotates daily, so over more than a day the total is
-  // each day's visitors added together; the Counting section says so.
-  const visitors =
-    c.unit === 'hour'
-      ? fig('Visitors', page.uniques, cmp(page.uniques, prev?.uniques).join(''))
-      : fig(
-          'Total visitors',
-          page.uniques,
-          // a no-break space keeps each dot with the text before it, so a
-          // wrapped line never starts with one
-          [nw(`${perDay(page.uniques, dayCount)} per day`), ...cmp(page.uniques, prev?.uniques)].join('&nbsp;· '),
-        );
-  // the unique count only when it says something the count does not
-  const unique = doc.uniques !== doc.views ? nw(`${fmt(doc.uniques)} unique`) : '';
-  return `<div class="figs">${visitors}${fig('Views', page.views, cmp(page.views, prev?.views).join(''))}${fig(
-    'Downloads',
-    doc.views,
-    unique,
-  )}</div>`;
+  // a no-break space keeps each dot with the text before it, so a wrapped
+  // line never starts with one
+  return fig(
+    'Total visitors',
+    fmt(page.uniques),
+    [nw(`${perDay(page.uniques, dayCount)} per day`), ...change(page.uniques, prev?.uniques)].join('&nbsp;· '),
+  );
 }
 
-function peak(points: readonly Point[], value: (p: Point) => number, unit: Unit, noun = ''): string {
+const viewsFig = (page: Totals, prev: Totals | null): string => fig('Views', fmt(page.views), change(page.views, prev?.views).join(''));
+
+const figs = (...items: string[]): string => `<div class="figs">${items.join('')}</div>`;
+
+function peak(points: readonly Point[], unit: Unit): string {
   let best: Point | null = null;
-  for (const p of points) if (value(p) > (best ? value(best) : 0)) best = p;
+  for (const p of points) if (p.uniques > (best?.uniques ?? 0)) best = p;
   if (!best) return 'No views in this range.';
   const when = unit === 'day' ? `on ${shortDate(best.label)}` : unit === 'hour' ? `at ${longDate(best.label)}` : `in ${longDate(best.label)}`;
-  return `Peak ${fmt(value(best))}${noun} ${when}.`;
+  return `Peak ${plural(best.uniques, 'visitor')} ${when}.`;
 }
 
 const visitorWord = (unit: Unit): string => (unit === 'hour' ? 'visitors' : 'total visitors');
@@ -317,16 +294,25 @@ export const sitePath = (path: string): boolean => /^\/(?!\/)[^\\]*$/.test(path)
 
 // labels break after a slash, and referrer hosts after a dot too, as in the
 // digest; any other stored path shows its label without a link
-const linkTo = (site: string, path: string, label: string, cls = ''): string =>
-  sitePath(path)
-    ? `<a${cls ? ` class="${cls}"` : ''} href="https://${esc(site)}${esc(clean(path))}">${nameHtml(label)}</a>`
-    : `${cls ? `<span class="${cls}">` : ''}${nameHtml(label)}${cls ? '</span>' : ''}`;
+const linkTo = (site: string, path: string, label: string): string =>
+  sitePath(path) ? `<a href="https://${esc(site)}${esc(clean(path))}">${nameHtml(label)}</a>` : nameHtml(label);
 
 const pathRows = (rows: PathRow[], site: string, label: (p: string) => string): Row[] =>
   rows.map((p) => ({ name: linkTo(site, p.path, label(p.path)), cells: [fmt(p.uniques), fmt(p.views)], bar: p.uniques }));
 
+const sourceHtml = (name: string): string => (name ? hostHtml(name) : '<em>Direct or unknown</em>');
+
 const refRows = (rows: NameRow[]): Row[] =>
-  rows.map((p) => ({ name: p.name ? hostHtml(p.name) : '<em>Direct</em>', cells: [fmt(p.uniques), fmt(p.views)], bar: p.uniques }));
+  rows.map((p) => ({ name: sourceHtml(p.name), cells: [fmt(p.uniques), fmt(p.views)], bar: p.uniques }));
+
+/** Countries or sources, the most visitors who read on first. */
+const readerRows = (rows: readonly ReaderRow[], name: (n: string) => string): Row[] =>
+  [...rows]
+    .sort((a, b) => b.engaged - a.engaged || b.uniques - a.uniques)
+    .map((p) => ({ name: name(p.name), cells: [fmt(p.engaged), fmt(p.uniques)], bar: p.engaged }));
+
+/** The label of a main-website page or a visitor's step. */
+const pageLabel = (path: string): string => (path === '/' ? 'Homepage' : pathLabel(path));
 
 const docRows = (rows: PathRow[], site: string, label: (p: string) => string): Row[] =>
   rows.map((p) => ({ name: linkTo(site, p.path, label(p.path)), cells: [fmt(p.uniques), fmt(p.views)], bar: p.views }));
@@ -387,122 +373,69 @@ function heatTable(modules: ModuleRow[]): string {
   );
 }
 
-/** The two sections share one skeleton so they read in parallel. */
-function sectionHtml(
-  key: 'site' | 'course',
-  s: SectionStats & { parts?: PartRow[]; modules?: ModuleRow[] },
-  d: Dashboard,
-  c: Ctx,
-): string {
-  const isC = key === 'course';
-  const name = isC ? 'AI literacy course' : 'Main website';
-  const label = isC ? pathLabel : (p: string): string => p;
-  // Visitors only, the section's headline figure: views per section are
-  // the overview's stack, and the per-day table below keeps them.
+const section = (id: string, title: string, aside: string, body: string): string =>
+  `<section id="${id}" class="sect span" aria-labelledby="${id}-h"><hr class="rule">` +
+  `<div class="blk span"><h2 id="${id}-h">${esc(title)}</h2>${aside}</div>${body}</section>`;
+
+/** A section's body behind one line that sums it up. */
+const disclosed = (summary: string, body: string): string =>
+  `<details class="more"><summary class="label">${esc(summary)}</summary><div class="regrid">${body}</div></details>`;
+
+/** A visitors chart with its heading, legend and per-day table. */
+const trend = (series: readonly Point[], chart: string, tone: 'ink' | 'ai', unit: Unit): string =>
+  `<figure class="trend"><figcaption>${sub(`Visitors per ${unit}`)}</figcaption>${chart}` +
+  `<p class="legend label">${legendKey(tone === 'ai' ? 'u ai' : 'u', 'visitors')} ${legendKey(`out ${tone}`, current(unit))}</p></figure>` +
+  perDayTable(series, unit, [
+    ['Visitors', (p) => p.uniques],
+    ['Views', (p) => p.views],
+  ]);
+
+/** The course's own figures, behind a line with its visitors and views. */
+function courseHtml(d: Dashboard, c: Ctx): string {
+  const s = d.course;
+  const name = 'AI literacy course';
   const chart = barChart(s.series, c.unit, {
-    id: `${key}-chart`,
+    id: 'course-chart',
     title: `${name}: visitors per ${c.unit}`,
-    desc: `${name}: visitors per ${c.unit}, ${c.span}, on the section's own scale. ${peak(
-      s.series,
-      (p) => p.uniques,
+    desc: `${name}: visitors per ${c.unit}, ${c.span}. ${peak(s.series, c.unit)} ${fmt(s.page.uniques)} ${visitorWord(
       c.unit,
-      ' visitors',
-    )} ${fmt(s.page.uniques)} ${visitorWord(c.unit)}, ${fmt(s.page.views)} views. The last bar is ${current(c.unit)}.`,
-    tone: isC ? 'ink' : 'ai',
+    )}, ${fmt(s.page.views)} views. The last bar is ${current(c.unit)}.`,
+    tone: 'ink',
     partial: true,
   });
-  const legend = `<p class="legend label">${legendKey(isC ? 'u' : 'u ai', 'visitors')} ${legendKey(isC ? 'out ink' : 'out ai', current(c.unit))}</p>`;
-  const perDay = perDayTable(
-    s.series,
-    c.unit,
-    [
-      ['Visitors', (p) => p.uniques],
-      ['Views', (p) => p.views],
-    ],
-  );
   const trendNote: NoteItem[] = [['Share of all views', esc(pctOf(s.page.views, d.total.page.views))]];
   if (d.unit !== 'month') {
     trendNote.push(['All time', lines(plural(s.allTime.views, 'view'), `${fmt(s.allTime.uniques)} ${visitorWord('day')}`)]);
   }
-  trendNote.push(['Counting since', esc(s.allTime.firstDay ? shortDate(s.allTime.firstDay) : 'No views yet')]);
-  if (isC) trendNote.push(['Also read the main website that day', esc(`${fmt(d.both)} of ${plural(s.page.uniques, 'visitor-day')}`)]);
-
-  const blocks: string[] = [
-    `<div class="blk span"><h2 id="${key}-h">${esc(name)}</h2>${noteLines(isC ? COURSE_PREFIX : 'ritchot.me')}</div>`,
+  trendNote.push(
+    ['Counting since', esc(s.allTime.firstDay ? shortDate(s.allTime.firstDay) : 'No views yet')],
+    ['Also read the main website that day', esc(`${fmt(d.both)} of ${plural(s.page.uniques, 'visitor-day')}`)],
+  );
+  // the unique count only when it says something the count does not
+  const unique = s.doc.uniques !== s.doc.views ? nw(`${fmt(s.doc.uniques)} unique`) : '';
+  const body =
     block(
-      figures(s.page, s.doc, s.prev, s.allTime.firstDay, c) +
-        `<figure class="trend"><figcaption>${sub(`Visitors per ${c.unit}`)}</figcaption>${chart}${legend}</figure>${perDay}`,
+      figs(visitorsFig(s.page, s.prev, s.allTime.firstDay, c), viewsFig(s.page, s.prev), fig('Downloads', fmt(s.doc.views), unique)) +
+        trend(s.series, chart, 'ink', c.unit),
       note(trendNote),
-    ),
-  ];
-  if (isC) {
-    const routes = rankTable(['Route', 'Visitors', 'Views'], pathRows(s.pages, c.site, label), {
-      top: 0,
-      more: (n) => `All ${plural(n, 'route')}`,
-    });
-    blocks.push(
-      block(`${sub('Course parts')}${partsTable(s.parts ?? [])}`),
-      block(`${sub('Module sections')}${heatTable(s.modules ?? [])}`),
-    );
+    ) +
+    block(`${sub('Course parts')}${partsTable(s.parts)}`) +
+    block(`${sub('Module sections')}${heatTable(s.modules)}`) +
     // the folded list has no heading of its own; Course parts already says
     // when the range is empty
-    if (s.pages.length) blocks.push(block(routes));
-  } else {
-    blocks.push(
-      block(
-        `${sub('Pages')}${rankTable(['Page', 'Visitors', 'Views'], pathRows(s.pages, c.site, label), {
-          more: (n) => `All ${plural(n, 'page')}`,
-        })}`,
-        tableNote(s.pages.length, 'page'),
-      ),
-    );
-  }
-  blocks.push(
+    (s.pages.length
+      ? block(rankTable(['Route', 'Visitors', 'Views'], pathRows(s.pages, c.site, pathLabel), { top: 0, more: (n) => `All ${plural(n, 'route')}` }))
+      : '') +
     block(
-      `${sub('Referrers')}${rankTable(['Referrer', 'Visitors', 'Views'], refRows(s.referrers), {
-        more: (n) => `All ${plural(n, 'referrer')}`,
-      })}`,
+      `${sub('Referrers')}${rankTable(['Referrer', 'Visitors', 'Views'], refRows(s.referrers), { more: (n) => `All ${plural(n, 'referrer')}` })}`,
       tableNote(s.referrers.length, 'referrer'),
-    ),
-    block(
-      `${sub('Downloads')}${rankTable(
-        ['Document', 'Visitors', 'Downloads'],
-        docRows(s.docs, c.site, isC ? (p) => p.slice(COURSE_PREFIX.length) : label),
-        { more: (n) => `All ${plural(n, 'document')}` },
-      )}`,
-      tableNote(s.docs.length, 'document'),
-    ),
-  );
-  return `<section id="${key}" class="sect span" aria-labelledby="${key}-h"><hr class="rule">${blocks.join('')}</section>`;
+    );
+  return section('course', name, noteLines(COURSE_PREFIX), disclosed(`${plural(s.page.uniques, 'visitor')}, ${plural(s.page.views, 'view')}`, body));
 }
 
-function audienceTable(
-  head: string,
-  title: string,
-  words: [one: string, many: string],
-  rows: AudienceRow[],
-  total: number,
-  nameOf: (n: string) => string,
-  unknown: [key: string, label: string],
-): string {
-  const table = rankTable(
-    [head, 'Visitors', 'Main', 'Course', 'Share'],
-    rows.map((r) => ({
-      name: esc(clean(nameOf(r.name))),
-      cells: [fmt(r.uniques), fmt(r.main), fmt(r.course), pctOf(r.uniques, total)],
-      bar: r.uniques,
-    })),
-    { more: (n) => `All ${plural(n, ...words)}`, cls: 'aud' },
-  );
-  const u = rows.find((r) => r.name === unknown[0])?.uniques ?? 0;
-  const aside = rows.length ? noteLines(plural(rows.length, ...words), ...(u > 0 ? [`${unknown[1]} ${pctOf(u, total)}`] : [])) : '';
-  return block(`${sub(title)}${table}`, aside);
-}
-
-/** Each visitor-day as a ledger row: the entry time on its own line, the entry
- *  page, page count and section, and in the note column country and browser
- *  on one line, the referrer on the next. A visitor-day with more than one step opens to the steps in
- *  order; a single page view is a plain row linking to that page. */
+/** Each visitor-day as a ledger row: the entry time on its own line, the
+ *  pages opened in order, and the country and source in the note column. A
+ *  row with more steps than PAGES_SHOWN opens to all of them. */
 export function visitorList(visitors: VisitorDay[], site: string, offsetSec: number, multiDay: boolean): string {
   if (!visitors.length) return EMPTY;
   const at = (ts: number): string => {
@@ -511,21 +444,16 @@ export function visitorList(visitors: VisitorDay[], site: string, offsetSec: num
     return multiDay ? `${shortDate(dayInZone(d, offsetSec))}, ${hm}` : hm;
   };
   const row = (v: VisitorDay): string => {
-    const pages = v.steps.filter((s) => s.kind === 'page');
-    const inCourse = pages.some((s) => isCourse(s.path));
-    const inMain = pages.some((s) => !isCourse(s.path));
-    const tag = inCourse && inMain ? 'Both' : inCourse ? 'Course' : 'Main';
-    const entry = pages[0]?.path ?? v.steps[0]?.path ?? '';
     const iso = new Date(v.first * 1000).toISOString().slice(0, 16);
-    // the note column sets the referrer on its own line; inline it follows a dot
+    // the note column sets the source on its own line; inline it follows a dot
     const meta =
-      `${esc(clean(countryName(v.country)))} · ${esc(clean(v.browser))}<span class="v-sep"> · </span>` +
-      `<span class="v-ref">${v.referrer ? esc(clean(v.referrer)) : 'Direct'}</span>`;
-    const facts = `<span class="count label">${plural(pages.length, 'page')}</span> <span class="tag label">${tag}</span>`;
+      `${esc(clean(countryName(v.country)))}<span class="v-sep"> · </span>` +
+      `<span class="v-ref">${v.referrer ? esc(clean(v.referrer)) : 'Direct or unknown'}</span>`;
     const time = `<p class="v-rail label"><time datetime="${iso}Z">${esc(at(v.first))}</time></p>`;
-    if (v.steps.length < 2) {
+    const done = (s: VisitorDay['steps'][number]): string => (s.kind === 'doc' ? 'downloaded ' : '');
+    if (v.steps.length <= PAGES_SHOWN) {
       return (
-        `<li class="vrow one span">${time}<p class="v-body">${linkTo(site, entry, pathLabel(entry), 'entry')} ${facts}</p>` +
+        `<li class="vrow one span">${time}<p class="v-body">${v.steps.map((s) => `${done(s)}${linkTo(site, s.path, pageLabel(s.path))}`).join(', ')}</p>` +
         `<p class="v-note label">${meta}</p></li>`
       );
     }
@@ -533,13 +461,14 @@ export function visitorList(visitors: VisitorDay[], site: string, offsetSec: num
       .map(
         (s) =>
           `<li><time>${esc(hhmmInZone(new Date(s.ts * 1000), offsetSec))}</time> ` +
-          `${s.kind === 'doc' ? 'downloaded ' : ''}${linkTo(site, s.path, pathLabel(s.path))}</li>`,
+          `${done(s)}${linkTo(site, s.path, pageLabel(s.path))}</li>`,
       )
       .join('');
     // below 80.75em the meta rides in the summary, so it stays above the steps
     return (
       `<li class="vrow span">${time}<div class="v-body"><details class="visitor"><summary>` +
-      `<span class="entry">${esc(clean(pathLabel(entry)))}</span> ${facts}<span class="v-inline label">${meta}</span></summary>` +
+      `<span class="entry">${v.steps.slice(0, PAGES_SHOWN).map((s) => `${done(s)}${nameHtml(pageLabel(s.path))}`).join(', ')}</span> ` +
+      `<span class="count label">and ${fmt(v.steps.length - PAGES_SHOWN)} more</span><span class="v-inline label">${meta}</span></summary>` +
       `<ol class="steps">${steps}</ol></details></div><p class="v-note label">${meta}</p></li>`
     );
   };
@@ -565,10 +494,11 @@ const MARK =
 
 const CONTENTS: readonly [string, string][] = [
   ['overview', 'Overview'],
-  ['site', 'Main website'],
+  ['from', 'Where readers are'],
+  ['read', 'What they read'],
+  ['visitors', 'Latest visitors'],
   ['course', 'AI literacy course'],
-  ['audience', 'Audience'],
-  ['visitors', 'Visitors'],
+  ['more', 'Browsers and downloads'],
   ['counting', 'Counting'],
 ];
 
@@ -624,84 +554,121 @@ export function renderDashboard(
   const t = d.total;
   const overviewChart = barChart(t.series, d.unit, {
     id: 'overview-chart',
-    title: `Views per ${d.unit} by section`,
-    desc: `Views per ${d.unit} by section, ${span}. ${peak(t.series, (p) => p.views, d.unit)} Main website ${fmt(
-      d.site.page.views,
-    )}, AI literacy course ${fmt(d.course.page.views)}. The last bar is ${current(d.unit)}.`,
-    stacked: true,
+    title: `Visitors per ${d.unit}`,
+    desc: `Visitors per ${d.unit}, ${span}. ${peak(t.series, d.unit)} The last bar is ${current(d.unit)}.`,
+    tone: 'ai',
     partial: true,
   });
-  const overviewNote: NoteItem[] = [
-    ['Main website', esc(`${plural(d.site.page.views, 'view')} (${pctOf(d.site.page.views, t.page.views)})`)],
-    ['AI literacy course', esc(`${plural(d.course.page.views, 'view')} (${pctOf(d.course.page.views, t.page.views)})`)],
-    ['Read both sections', esc(plural(d.both, 'visitor-day'))],
-  ];
+  const overviewNote: NoteItem[] = [];
   if (d.unit !== 'month') {
     overviewNote.push([
       `All time${t.allTime.firstDay ? `, since ${shortDate(t.allTime.firstDay)}` : ''}`,
-      lines(plural(t.allTime.views, 'view'), `${fmt(t.allTime.uniques)} ${visitorWord('day')}`),
+      lines(`${fmt(t.allTime.uniques)} ${visitorWord('day')}`, plural(t.allTime.views, 'view')),
     ]);
   }
   if (d.crawl.views) overviewNote.push(['Left out', `<a href="#counting">${esc(`${fmt(d.crawl.views)} crawler page views`)}</a>`]);
-  const overview =
-    `<section id="overview" class="sect span" aria-labelledby="overview-h"><hr class="rule">` +
-    `<div class="blk span"><h2 id="overview-h">Overview</h2></div>` +
+  const overview = section(
+    'overview',
+    'Overview',
+    '',
     block(
-      figures(t.page, t.doc, t.prev, t.allTime.firstDay, c) +
-        `<figure class="trend"><figcaption>${sub(`Views per ${d.unit} by section`)}</figcaption>${overviewChart}` +
-        `<p class="legend label">${legendKey('s-main', 'main website')} ${legendKey('s-course', 'AI literacy course')} ` +
-        `${legendKey('out', current(d.unit))}</p></figure>` +
-        perDayTable(
-          t.series,
-          d.unit,
-          [
-            ['Main', (p) => p.main],
-            ['Course', (p) => p.course],
-            ['Total views', (p) => p.views],
-          ],
-        ),
+      figs(
+        visitorsFig(t.page, t.prev, t.allTime.firstDay, c),
+        fig('Read past the homepage', fmt(d.engaged), nw(`${pctOf(d.engaged, t.page.uniques)} of visitors`)),
+        viewsFig(t.page, t.prev),
+      ) + trend(t.series, overviewChart, 'ai', d.unit),
       note(overviewNote),
+    ),
+  );
+
+  // --- where readers are ---
+  const from = section(
+    'from',
+    'Where readers are',
+    '',
+    block(
+      `${sub('Countries')}${rankTable(['Country', 'Read on', 'Visitors'], readerRows(d.countries, (n) => esc(clean(countryName(n || null)))), {
+        more: (n) => `All ${plural(n, 'country', 'countries')}`,
+      })}`,
+      noteLines('Read on: opened any page', 'beyond the homepage'),
     ) +
-    `</section>`;
+      block(
+        `${sub('Came from')}${rankTable(['Source', 'Read on', 'Visitors'], readerRows(d.sources, sourceHtml), {
+          more: (n) => `All ${plural(n, 'source')}`,
+        })}`,
+      ),
+  );
 
-  // --- audience ---
-  const audience =
-    `<section id="audience" class="sect span" aria-labelledby="audience-h"><hr class="rule">` +
-    `<div class="blk span"><h2 id="audience-h">Audience</h2></div>` +
-    audienceTable('Country', 'Countries', ['country', 'countries'], d.countries, t.page.uniques, (n) => countryName(n || null), ['', 'Unknown']) +
-    audienceTable('Browser', 'Browsers', ['browser', 'browsers'], d.browsers, t.page.uniques, (n) => n, ['Other', 'Other']) +
-    `</section>`;
+  // --- what they read: the main website's pages, the course as one row ---
+  const pageRows = pathRows(d.site.pages, site, pageLabel);
+  if (d.course.page.views) {
+    const { uniques, views } = d.course.page;
+    pageRows.push({ name: '<a href="#course">AI literacy course</a>', cells: [fmt(uniques), fmt(views)], bar: uniques });
+    pageRows.sort((a, b) => b.bar - a.bar);
+  }
+  const read = section(
+    'read',
+    'What they read',
+    '',
+    block(rankTable(['Page', 'Visitors', 'Views'], pageRows, { more: (n) => `All ${plural(n, 'page')}` })),
+  );
 
-  // --- visitors ---
+  // --- latest visitors ---
   const listed = d.visitors.length;
-  const visitors =
-    `<section id="visitors" class="sect span" aria-labelledby="visitors-h"><hr class="rule">` +
-    `<div class="blk span"><h2 id="visitors-h">Visitors</h2>${
-      listed ? noteLines(`Latest ${fmt(listed)}`, `of ${plural(t.page.uniques, 'visitor-day')}`) : ''
-    }</div>` +
-    visitorList(d.visitors, site, d.offsetSec, multiDay) +
-    `</section>`;
+  const visitors = section(
+    'visitors',
+    'Latest visitors',
+    listed ? noteLines(`Latest ${fmt(listed)}`, `of ${plural(t.page.uniques, 'visitor-day')}`) : '',
+    visitorList(d.visitors, site, d.offsetSec, multiDay),
+  );
+
+  // --- browsers and downloads ---
+  const docs = [...d.site.docs, ...d.course.docs].sort((a, b) => b.views - a.views || b.uniques - a.uniques);
+  const more = section(
+    'more',
+    'Browsers and downloads',
+    '',
+    disclosed(
+      `${plural(d.browsers.length, 'browser')}, ${plural(t.doc.views, 'download')}`,
+      block(
+        `${sub('Browsers')}${rankTable(
+          ['Browser', 'Visitors', 'Share'],
+          d.browsers.map((r) => ({ name: esc(clean(r.name)), cells: [fmt(r.uniques), pctOf(r.uniques, t.page.uniques)], bar: r.uniques })),
+          { more: (n) => `All ${plural(n, 'browser')}` },
+        )}`,
+      ) +
+        block(
+          `${sub('Downloads')}${rankTable(['Document', 'Visitors', 'Downloads'], docRows(docs, site, (p) => p), {
+            more: (n) => `All ${plural(n, 'document')}`,
+          })}`,
+        ),
+    ),
+  );
 
   // --- counting ---
-  const counting =
-    `<section id="counting" class="sect span" aria-labelledby="counting-h"><hr class="rule">` +
-    `<div class="blk span"><h2 id="counting-h">Counting</h2></div>` +
-    block(
-      `<div class="counting">` +
-        `<p>A view counts once per visitor, page, and day, after the reader scrolls, taps, types, or moves the pointer. ` +
-        `A download counts when the same visitor viewed a page that day.</p>` +
-        (multiDay
-          ? `<p>Due to the way the stats implementation works, someone who reads on three days counts three times.` +
-            (d.offsetSec
-              ? ` In local time a visitor-day can fall on two local days and then counts on both, so the per-${d.unit} figures can add up to more than the total.`
-              : '') +
-            `</p>`
-          : '') +
-        `<p>A visitor-day is one browser on one UTC day.</p>` +
-        `<p>A visitor-day with three page views within ${BURST_SEC} seconds is considered a crawler, and its views and downloads are left out.</p>` +
-        `</div>`,
-    ) +
-    `</section>`;
+  const counting = section(
+    'counting',
+    'Counting',
+    '',
+    disclosed(
+      'How visitors are counted',
+      block(
+        `<div class="counting">` +
+          `<p>A view counts once per visitor, page, and day, after the reader scrolls, taps, types, or moves the pointer. ` +
+          `A download counts when the same visitor viewed a page that day.</p>` +
+          (multiDay
+            ? `<p>Due to the way the stats implementation works, someone who reads on three days counts three times.` +
+              (d.offsetSec
+                ? ` In local time a visitor-day can fall on two local days and then counts on both, so the per-${d.unit} figures can add up to more than the total.`
+                : '') +
+              `</p>`
+            : '') +
+          `<p>A visitor-day is one browser on one UTC day.</p>` +
+          `<p>A visitor-day with three page views within ${BURST_SEC} seconds is considered a crawler, and its views and downloads are left out.</p>` +
+          `</div>`,
+      ),
+    ),
+  );
 
   const now = new Date(nowSec * 1000);
   const asOf = `As of ${shortDate(dayInZone(now, d.offsetSec))}, ${hhmmInZone(now, d.offsetSec)}`;
@@ -742,10 +709,11 @@ export function renderDashboard(
 <details class="toc-inline"><summary class="label">Contents, ${CONTENTS.length} sections</summary><nav aria-label="Contents"><ol>${contentsList}</ol></nav></details>
 </div>
 ${overview}
-${sectionHtml('site', d.site, d, c)}
-${sectionHtml('course', d.course, d, c)}
-${audience}
+${from}
+${read}
 ${visitors}
+${courseHtml(d, c)}
+${more}
 ${counting}
 </main>
 <footer><div class="inner frame"><p><a href="https://${esc(site)}/">${esc(site)}</a></p><div class="end"><p class="rights">© Michael Ritchot</p><button class="theme-toggle" type="button" aria-label="Theme: Auto. Activate for Light.">Theme <span class="theme-state">Auto</span></button></div></div></footer>
