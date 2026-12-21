@@ -93,8 +93,8 @@ test('aggregate: uniques are distinct day-visitor pairs, per section and overall
   // one visitor-day read both sections, so section visitors add up to more than the total
   assert.equal(a.both, 1);
   assert.deepEqual(a.total.series, [
-    { label: '2026-12-14', views: 4, uniques: 2, main: 2, course: 2 },
-    { label: '2026-12-15', views: 1, uniques: 1, main: 1, course: 0 },
+    { label: '2026-12-14', views: 4, uniques: 2 },
+    { label: '2026-12-15', views: 1, uniques: 1 },
   ]);
   assert.deepEqual(a.site.pages[0], { path: '/', views: 2, uniques: 2 });
   assert.deepEqual(a.course.referrers, [
@@ -102,8 +102,8 @@ test('aggregate: uniques are distinct day-visitor pairs, per section and overall
     { name: 'linkedin.com', views: 1, uniques: 1 },
   ]);
   assert.deepEqual(a.countries, [
-    { name: 'SG', views: 4, uniques: 2, engaged: 1, main: 2, course: 1 },
-    { name: '', views: 1, uniques: 1, engaged: 1, main: 0, course: 1 },
+    { name: 'SG', views: 4, uniques: 2, engaged: 1 },
+    { name: '', views: 1, uniques: 1, engaged: 1 },
   ]);
   // the second day's visit saw the homepage alone
   assert.equal(a.engaged, 2);

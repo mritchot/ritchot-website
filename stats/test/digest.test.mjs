@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { detectSpikes, spikeMail, weeklyMail } from '../src/digest.ts';
+import { renderDashboard } from '../src/render.ts';
 import { aggregate, COURSE_PREFIX, PARTS } from '../src/sections.ts';
 import { days } from '../src/util.ts';
 
@@ -15,16 +16,14 @@ const NOW = new Date('2026-09-10T00:15:00Z');
 // Thursday Sep 3 to Wednesday Sep 9: the window the weekly cron sends.
 const DAYS = days('2026-09-03', '2026-09-10');
 const VIEWS = [20, 10, 30, 0, 15, 25, 20];
-const MAIN = [14, 6, 18, 0, 10, 15, 17];
 const UNIQUES = [15, 8, 20, 0, 12, 20, 15];
-const series = DAYS.map((label, i) => ({ label, views: VIEWS[i], uniques: UNIQUES[i], main: MAIN[i], course: VIEWS[i] - MAIN[i] }));
-const sectionSeries = (k) => series.map((p) => ({ label: p.label, views: p[k], uniques: p[k] }));
+const series = DAYS.map((label, i) => ({ label, views: VIEWS[i], uniques: UNIQUES[i] }));
 
 const section = (k, extra = {}) => ({
   page: k === 'main' ? { views: 80, uniques: 70 } : { views: 40, uniques: 25 },
   doc: k === 'main' ? { views: 1, uniques: 1 } : { views: 0, uniques: 0 },
   prev: k === 'main' ? { views: 60, uniques: 50 } : { views: 40, uniques: 20 },
-  series: sectionSeries(k),
+  series,
   pages: [],
   referrers: [],
   docs: [],
@@ -61,11 +60,18 @@ const week = {
     modules: [],
   }),
   both: 5,
-  countries: [
-    { name: 'CA', views: 80, uniques: 60, main: 50, course: 10 },
-    { name: 'SG', views: 40, uniques: 30, main: 20, course: 12 },
+  engaged: 56,
+  sources: [
+    { name: '', views: 60, uniques: 50, engaged: 20 },
+    { name: 'news.ycombinator.com', views: 20, uniques: 20, engaged: 15 },
+    { name: 'linkedin.com', views: 40, uniques: 20, engaged: 21 },
   ],
-  browsers: [{ name: 'Safari', views: 120, uniques: 90, main: 70, course: 25 }],
+  // more visitors from Canada, more who read on from Singapore
+  countries: [
+    { name: 'CA', views: 80, uniques: 60, engaged: 26 },
+    { name: 'SG', views: 40, uniques: 30, engaged: 30 },
+  ],
+  browsers: [{ name: 'Safari', views: 120, uniques: 90, engaged: 56 }],
   crawl: { views: 0, uniques: 0 },
   zoneLabel: 'Singapore (UTC+08:00)',
   offsetSec: 8 * 3600,
@@ -83,7 +89,6 @@ const LIGHT = {
   // the footer's hairline is 0 wide until 1024px, so the color is what counts
   rule: 'solid #d9d3c7',
   bl: 'background-color:#d9d3c7',
-  bi: 'background-color:#1e1c19',
   ba: 'background-color:#2f5fb3',
   bf: 'background-color:#7d786e',
   h1: 'background-color:#e1deda',
@@ -129,44 +134,64 @@ test('weeklyMail names the window in the subject', () => {
   assert.equal(subject, 'ritchot.me weekly: 90 total visitors, 13 per day, 120 views (Sep 3 to Sep 9)');
 });
 
-test('weeklyMail text follows the dashboard: sections, figures, notes, tables', () => {
+const SECTIONS = ['Overview', 'Where readers are', 'What they read', 'Latest visitors', 'AI literacy course', 'Browsers and downloads', 'Counting'];
+
+test('weeklyMail has the sections and figures of the dashboard, in its order, in both parts', () => {
+  const d = { ...week, visitors };
+  const { html, text } = weeklyMail(d, SITE, DASH, NOW);
+  const page = renderDashboard(d, '7', SITE, '2026-09-10', 'local', 'Singapore (UTC+08:00)', NOW.getTime() / 1000);
+  const titles = (s) => [...s.matchAll(/<h2[^>]*>([^<]*)<\/h2>/g)].map((m) => m[1]);
+  assert.deepEqual(titles(html), SECTIONS);
+  assert.deepEqual(titles(page), SECTIONS);
+  assert.deepEqual(text.split('\n').filter((l) => SECTIONS.includes(l)), SECTIONS);
+  // the first four sections, which the dashboard does not fold, read alike
+  const words = (s) => s.slice(s.indexOf('>Where readers are</h2>'), s.indexOf('>AI literacy course</h2>')).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').replace(/ ([,/])/g, '$1');
+  let at = 0;
+  for (const phrase of [
+    'Countries Country Read on Visitors Singapore 30 30 Canada 26 60',
+    'Came from Source Read on Visitors',
+    'Page Visitors Views',
+    'AI literacy course 25 40',
+    'Latest 2',
+    'of 90 visitor-days',
+    'Sep 9, 11:04',
+    'Singapore',
+    'google.com',
+  ]) {
+    assert.ok(words(page).includes(phrase), `page: ${phrase}`);
+    at = words(html).indexOf(phrase, at);
+    assert.notEqual(at, -1, `mail: ${phrase}`);
+  }
+});
+
+test('weeklyMail text: figures, notes and tables', () => {
   const { text } = weeklyMail(week, SITE, DASH, NOW);
-  const at = (h) => text.indexOf(`\n${h}\n`);
-  const order = ['Overview', 'Main website', 'AI literacy course', 'Audience', 'Visitors', 'Counting'].map(at);
-  assert.ok(order.every((i, n) => i > 0 && (n === 0 || i > order[n - 1])), `section order ${order}`);
   assert.match(text, /^ritchot\.me stats\nAs of Sep 10, 08:15\n7 days, Sep 3 to Sep 9\. Days in Singapore \(UTC\+08:00\)\./);
   // overview: 90 over 7 days is 12.9 a day, shown whole above ten
-  assert.match(text, /Total visitors +90 +13 per day, \+50% vs prior period/);
-  assert.match(text, /Views +120 +\+20% vs prior period/);
-  assert.match(text, /Main website: 80 views \(67%\)\n {2}AI literacy course: 40 views \(33%\)\n {2}Read both sections: 5 visitor-days/);
-  assert.match(text, /All time, since Sep 1: 500 views, 400 total visitors/);
-  // the charts' figures, a line a day, newest first, as the dashboard's
-  // per-day tables: the overview's split, then each section's visitors and views
-  assert.match(text, /Per day \(main \/ course \/ total views\)\n {4}Wed, Sep 9, 2026 +17 \/ +3 \/ +20\n/);
-  assert.match(text, /\n {4}Thu, Sep 3, 2026 +14 \/ +6 \/ +20\n\n/);
-  assert.equal(count(text, /\n {2}Per day \(visitors \/ views\)\n {4}Wed, Sep 9, 2026 +\d+ \/ +\d+\n/g), 2);
-  assert.match(text, /\n {4}Sat, Sep 5, 2026 +18 \/ +18\n[\s\S]*\n {4}Sat, Sep 5, 2026 +12 \/ +12\n/);
-  // each section's own figures against its own prior week
-  // the main website is named by its host alone, as on the dashboard
-  assert.match(text, /Main website\n {2}ritchot\.me\n {2}Total visitors +70 +10 per day, \+40% vs prior period/);
+  assert.match(text, /Overview\n {2}Total visitors +90 +13 per day, \+50% vs prior period\n {2}Read past the homepage +56 +62% of visitors\n {2}Views +120 +\+20% vs prior period\n/);
+  assert.match(text, /All time, since Sep 1: 400 total visitors, 500 views/);
+  // the chart's figures, a line a day, newest first, as the dashboard's per-day table
+  assert.match(text, /\n {2}Per day \(visitors \/ views\)\n {4}Wed, Sep 9, 2026 +15 \/ +20\n[\s\S]*\n {4}Thu, Sep 3, 2026 +15 \/ +20\n\n/);
+  // the most visitors who read on first
+  assert.match(text, /Countries \(read on \/ visitors\)\n +30 \/ +30 {2}Singapore\n +26 \/ +60 {2}Canada\n/);
+  assert.match(text, /Came from \(read on \/ visitors\)\n +21 \/ +20 {2}linkedin\.com\n +20 \/ +50 {2}Direct or unknown\n +15 \/ +20 {2}news\.ycombinator\.com\n/);
+  // the course is one row among the main website's pages
+  assert.match(text, /Pages \(visitors \/ views\)\n +45 \/ +50 {2}\/x\/\n +25 \/ +30 {2}\/writing\/\n +25 \/ +40 {2}AI literacy course\n/);
   assert.match(text, /AI literacy course\n {2}\/courses\/ai-literacy\/\n {2}Total visitors +25 +3\.6 per day, \+25% vs prior period/);
   assert.match(text, /Also read the main website that day: 5 of 25 visitor-days/);
-  assert.match(text, /Pages \(visitors \/ views\)\n +45 \/ +50 {2}\/x\/\n +25 \/ +30 {2}\/writing\//);
-  assert.match(text, /Referrers \(visitors \/ views\)\n +50 \/ +60 {2}Direct\n +20 \/ +20 {2}news\.ycombinator\.com/);
-  assert.match(text, /Downloads \(visitors \/ downloads\)\n +1 \/ +2 {2}needs-analysis\/learner-persona\.pdf/);
-  assert.match(text, /Course parts \(visitors \/ views\)\n +8 \/ +10 {2}Landing page/);
-  assert.match(text, / {4}For decision-makers\n +3 \/ +4 {2}The needs analysis/);
-  assert.match(text, /Countries \(visitors \/ main \/ course\)\n +60 \/ +50 \/ +10 {2}Canada \(67%\)\n +30 \/ +20 \/ +12 {2}Singapore \(33%\)/);
-  assert.match(text, /Browsers \(visitors \/ main \/ course\)\n +90 \/ +70 \/ +25 {2}Safari \(100%\)/);
-  assert.match(text, /Module sections \(visitor-days that opened each section\)\n {4}none\n/);
-  assert.match(text, /\nVisitors\n {2}none\n/);
+  // only the parts someone opened
+  assert.match(text, /Course parts \(visitors \/ views\)\n(?: +8 \/ +10 {2}[^\n]+\n){3} +3 \/ +4 {2}The needs analysis\n\n/);
+  assert.match(text, /Browsers \(visitors\)\n +90 {2}Safari \(100%\)/);
+  assert.match(text, /Downloads \(visitors \/ downloads\)\n +1 \/ +2 {2}\/courses\/ai-literacy\/needs-analysis\/learner-persona\.pdf\n +1 \/ +1 {2}\/resume\.pdf\n/);
+  assert.doesNotMatch(text, /Module sections/);
+  assert.match(text, /\nLatest visitors\n {2}none\n/);
   // the dashboard's counting notes, in its words
   assert.match(text, /\n {2}A visitor-day is one browser on one UTC day\.\n/);
   assert.match(text, /\n {2}Due to the way the stats implementation works, someone who reads on three days counts three times\./);
   assert.match(text, /\nDashboard: https:\/\/stats\.ritchot\.me\/\?r=7$/);
 });
 
-test('weeklyMail HTML carries the sections and figures of the text part, all but the per-day lines', () => {
+test('weeklyMail HTML carries the figures of the text part, all but the per-day lines', () => {
   const { html, text } = weeklyMail(week, SITE, DASH, NOW);
   assert.match(html, /^<!doctype html>/);
   assert.match(html, /<h1[^>]*>Stats<\/h1>\n<p[^>]*>As of Sep 10, 08:15<\/p>/);
@@ -175,34 +200,27 @@ test('weeklyMail HTML carries the sections and figures of the text part, all but
     html,
     />7 days, Sep 3 to Sep 9<\/span> · Days in <a class="ink" href="https:\/\/stats\.ritchot\.me\/\?r=7&amp;tz=local"[^>]*text-decoration:underline[^>]*>Singapore \(UTC\+08:00\)<\/a> <a class="soft" href="https:\/\/stats\.ritchot\.me\/\?r=7&amp;tz=utc"[^>]*>UTC<\/a>/,
   );
-  assert.deepEqual(
-    [...html.matchAll(/<h2[^>]*>([^<]*)<\/h2>/g)].map((m) => m[1]),
-    ['Overview', 'Main website', 'AI literacy course', 'Audience', 'Visitors', 'Counting'],
-  );
-  assert.match(html, />Main website<\/h2>\n<p class="soft[^"]*"[^>]*>ritchot\.me<\/p>/);
-  assert.ok(!html.includes('outside the course') && !text.includes('outside the course'));
   // the labels head their columns, so a screen reader names each numeral
-  assert.match(html, /<th scope="col"[^>]*>Total visitors<\/th><th scope="col"[^>]*>Views<\/th><th scope="col"[^>]*>Downloads<\/th><\/tr>\n<tr>(?:<td[^>]*><span[^>]*>(?:90|120|1)<\/span><\/td>){3}/);
+  assert.match(html, /<th scope="col"[^>]*>Total visitors<\/th><th scope="col"[^>]*>Read past the homepage<\/th><th scope="col"[^>]*>Views<\/th><\/tr>\n<tr>(?:<td[^>]*><span[^>]*>(?:90|56|120)<\/span><\/td>){3}/);
   // the dashboard folds its per-day tables; the HTML leaves them to the text part
   assert.doesNotMatch(html, />Day<\/th>|>Per day</);
   const words = html.replace(/<[^>]+>/g, '').replaceAll('&nbsp;', ' ');
-  for (const phrase of ['13 per day · +50% vs prior period', '+20% vs prior period', '10 per day · +40% vs prior period', '3.6 per day · +25% vs prior period']) {
+  for (const phrase of ['13 per day · +50% vs prior period', '62% of visitors', '+20% vs prior period', '3.6 per day · +25% vs prior period']) {
     assert.ok(words.includes(phrase), phrase);
     assert.ok(text.includes(phrase.replace(' · ', ', ')), phrase);
   }
   // "vs prior period" never breaks inside, and a dot never starts a line
   assert.equal(count(html, /&nbsp;· \+50% <span class="x-w" style="white-space:nowrap">vs prior period<\/span>/g), 1);
-  assert.match(html, />Direct<\/em><\/td><td[^>]*>50<\/td><td[^>]*>60<\/td>/);
+  assert.match(html, />Direct or unknown<\/em><\/td><td[^>]*>20<\/td><td[^>]*>50<\/td>/);
   // a host may break after each dot
-  assert.match(html, />news\.<wbr>ycombinator\.<wbr>com<\/td><td[^>]*>20<\/td><td[^>]*>20<\/td>/);
-  assert.match(html, />Canada<\/td><td[^>]*>60<\/td><td[^>]*>50<\/td><td[^>]*>10<\/td><td[^>]*>67%<\/td>/);
+  assert.match(html, />news\.<wbr>ycombinator\.<wbr>com<\/td><td[^>]*>15<\/td><td[^>]*>20<\/td>/);
   // pages and documents link to the page on the site, in the ink, as on the dashboard
   assert.match(
     html,
-    /<a class="ink" href="https:\/\/ritchot\.me\/courses\/ai-literacy\/needs-analysis\/learner-persona\.pdf" style="color:#1e1c19;text-decoration:none">needs-analysis\/<wbr>learner-persona\.pdf<\/a><\/td>/,
+    /<a class="ink" href="https:\/\/ritchot\.me\/courses\/ai-literacy\/needs-analysis\/learner-persona\.pdf" style="color:#1e1c19;text-decoration:none">\/<wbr>courses\/<wbr>ai-literacy\/<wbr>needs-analysis\/<wbr>learner-persona\.pdf<\/a><\/td>/,
   );
   assert.match(html, /<a class="ink" href="https:\/\/ritchot\.me\/x\/"[^>]*>\/<wbr>x\/<wbr><\/a><\/td>/);
-  assert.match(html, />For decision-makers<\/td>/);
+  assert.match(html, /<a class="ink" href="https:\/\/ritchot\.me\/courses\/ai-literacy\/"[^>]*>AI literacy course<\/a><\/td>/);
   assert.equal(count(html, /href="https:\/\/stats\.ritchot\.me\/\?r=7"/g), 2);
   // the dashboard's counting notes, in its words, and no other
   assert.equal(count(html, /<p class="soft t-c[^"]*"/g), 4);
@@ -231,66 +249,40 @@ test('mail HTML: the masthead names Michael Ritchot, AI Lead, as the dashboard d
   }
 });
 
-test('weeklyMail charts: table cells, one column per day, bars to scale, no SVG', () => {
+test('weeklyMail chart: table cells, one column per day, bars to scale, no SVG', () => {
   const { html } = weeklyMail(week, SITE, DASH);
   assert.doesNotMatch(html, /<svg|<img/i);
-  // Sep 5 is the tallest day, 30 views, and the scale's top is 30: 12 course
-  // views in ink over 18 main website views in indigo fill the 143px plot,
-  // a 1px ground line between them, as the dashboard stacks them
-  assert.match(
-    html,
-    /<table [^>]*><tr><td class="bi" height="56" bgcolor="#1e1c19"><\/td><\/tr><tr><td class="bg" height="1" bgcolor="#f7f4ef"><\/td><\/tr><tr><td class="ba" height="86" bgcolor="#2f5fb3"><\/td><\/tr><\/table>/,
-  );
-  // a bar under the half line leaves the line across its slot: Sep 4's 10
-  // views reach 48px, under the half line at 72px
-  assert.match(html, /<tr><td class="bl" height="1" bgcolor="#d9d3c7"><\/td><\/tr><tr><td height="23"><\/td><\/tr><tr><td class="bi" height="18"/);
+  // Sep 5 is the tallest day: 20 visitors on a scale of 20 fill the 143px plot
+  assert.match(html, /<table [^>]*><tr><td class="ba" height="143" bgcolor="#2f5fb3"><\/td><\/tr><\/table>/);
+  // a bar under the half line leaves the line across its slot: Sep 4's 8
+  // visitors reach 57px, under the half line at 72px
+  assert.match(html, /<tr><td class="bl" height="1" bgcolor="#d9d3c7"><\/td><\/tr><tr><td height="14"><\/td><\/tr><tr><td class="ba" height="57"/);
+  // a day of one visitor on a scale of 1,000 still shows, and no bar runs past the plot
+  const steep = [1000, 1, 0].map((uniques, i) => ({ label: DAYS[i], views: uniques, uniques }));
+  const bars = weeklyMail({ ...week, total: { ...week.total, series: steep } }, SITE, DASH)
+    .html.match(/<table [^>]*style="font-size:0;line-height:0">[\s\S]*?<\/table>/g)
+    .map((b) => Number(/class="ba" height="(\d+)"/.exec(b)?.[1] ?? 0));
+  assert.deepEqual(bars, [143, 1, 0]);
   // the y axis names the top, the half and 0, as on the dashboard
-  assert.match(html, />30<\/td><\/tr><tr><td height="60" style="height:60px"><\/td><\/tr><tr><td[^>]*>15<\/td><\/tr><tr><td height="60" style="height:60px"><\/td><\/tr><tr><td[^>]*>0<\/td>/);
-  // hairlines at the top, the half and the baseline of each of three charts
-  assert.equal(count(html, /<tr class="rule"( align="center")? style="border-top:1px solid #d9d3c7">/g), 9);
+  assert.match(html, />20<\/td><\/tr><tr><td height="60" style="height:60px"><\/td><\/tr><tr><td[^>]*>10<\/td><\/tr><tr><td height="60" style="height:60px"><\/td><\/tr><tr><td[^>]*>0<\/td>/);
+  // hairlines at the top, the half and the baseline
+  assert.equal(count(html, /<tr class="rule"( align="center")? style="border-top:1px solid #d9d3c7">/g), 3);
   // seven labels with the month on each; on a phone every other one drops,
   // counted back from the last
-  assert.equal(
-    count(
-      html,
-      />Sep 3<\/td><td[^>]*><span class="n-h">Sep 4<\/span><\/td><td[^>]*>Sep 5<\/td><td[^>]*><span class="n-h">Sep 6<\/span><\/td><td[^>]*>Sep 7<\/td><td[^>]*><span class="n-h">Sep 8<\/span><\/td><td[^>]*>Sep 9<\/td>/g,
-    ),
-    3,
+  assert.match(
+    html,
+    />Sep 3<\/td><td[^>]*><span class="n-h">Sep 4<\/span><\/td><td[^>]*>Sep 5<\/td><td[^>]*><span class="n-h">Sep 6<\/span><\/td><td[^>]*>Sep 7<\/td><td[^>]*><span class="n-h">Sep 8<\/span><\/td><td[^>]*>Sep 9<\/td>/,
   );
-  const turn = ['2026-09-29', '2026-09-30', '2026-10-01'].map((label) => ({ label, views: 1, uniques: 1, main: 1, course: 0 }));
-  const crossing = weeklyMail({ ...week, total: { ...week.total, series: turn } }, SITE, DASH).html;
-  assert.match(crossing, />Sep 29<\/td><td[^>]*><span class="n-h">Sep 30<\/span><\/td><td[^>]*>Oct 1<\/td>/);
   // a scale whose half is not whole leaves the half line unlabeled
-  const odd = ['2026-09-29'].map((label) => ({ label, views: 1, uniques: 1, main: 1, course: 0 }));
+  const odd = [{ label: '2026-09-29', views: 1, uniques: 1 }];
   assert.match(weeklyMail({ ...week, total: { ...week.total, series: odd } }, SITE, DASH).html, />1<\/td><\/tr><tr><td height="60" style="height:60px"><\/td><\/tr><tr><td[^>]*><\/td><\/tr>/);
-  // legends, as on the dashboard
-  assert.match(html, /<span class="ba t-sw"[^>]*><\/span>main website<\/span> <span[^>]*><span class="bi t-sw"[^>]*><\/span>AI literacy course<\/span>/);
-  assert.equal(count(html, /<\/span>visitors<\/span><\/p>/g), 2);
-  // each heading 4px over the plot's 6px top padding: the dashboard's 10px
-  assert.equal(count(html, /<h3 class="soft t-l t-fig" style="margin:0 0 4px;/g), 3);
-  assert.match(html, /<h3 [^>]*>Referrers<\/h3>/);
-  assert.doesNotMatch(html, /<h3 class="soft t-l t-blk" style="margin:0 0 4px;/);
-});
-
-test('weeklyMail chart: a stacked bar never runs past the plot; the 1px floor takes its pixel from the segment under it', () => {
-  const bars = (html) =>
-    html.match(/<table [^>]*style="font-size:0;line-height:0">[\s\S]*?<\/table>/g).map((b) => [...b.matchAll(/height="(\d+)"/g)].reduce((s, m) => s + Number(m[1]), 0));
-  // 997 main website views reach 142.6 of the 143px plot on a scale of
-  // 1,000, so they round to the top, and the course's 3 still need 1px
-  const one = [{ label: '2026-09-09', views: 1000, uniques: 900, main: 997, course: 3 }];
-  const { html } = weeklyMail({ ...week, total: { ...week.total, series: one } }, SITE, DASH);
-  assert.match(html, /<table [^>]*><tr><td class="bi" height="1" bgcolor="#1e1c19"><\/td><\/tr><tr><td class="ba" height="142" bgcolor="#2f5fb3"><\/td><\/tr><\/table>/);
-  // every split of a full scale fills the plot exactly, and no bar of any chart runs past it
-  const splits = [990, 993, 995, 996, 997, 998, 999].map((main, i) => ({ label: DAYS[i], views: 1000, uniques: 900, main, course: 1000 - main }));
-  const full = weeklyMail({ ...week, total: { ...week.total, series: splits } }, SITE, DASH).html;
-  const overview = full.slice(full.indexOf('>Overview</h2>'), full.indexOf('>Main website</h2>'));
-  assert.deepEqual(bars(overview), [143, 143, 143, 143, 143, 143, 143]);
-  for (const h of bars(full)) assert.ok(h <= 143, `${h}px`);
+  // the heading 4px over the plot's 6px top padding: the dashboard's 10px
+  assert.equal(count(html, /<h3 class="soft t-l t-fig" style="margin:0 0 4px;[^"]*">Visitors per day<\/h3>/g), 1);
 });
 
 test('weeklyMail ranked rows: the hairline and the first baseline on the row, the figures padded by the table', () => {
   const { html } = weeklyMail(week, SITE, DASH);
-  assert.equal(count(html, /<table width="100%" cellpadding="5" cellspacing="0" border="0" class="ink rt t-t" style="border-collapse:collapse;/g), 8);
+  assert.equal(count(html, /<table width="100%" cellpadding="5" cellspacing="0" border="0" class="ink rt t-t" style="border-collapse:collapse;/g), 6);
   // the pages table: a head row and two rows, each ruled on the row
   assert.match(
     html,
@@ -305,16 +297,16 @@ test('weeklyMail keeps its HTML under Gmail clipping: a full week fits, and long
   const T = Date.parse('2026-09-09T03:04:00Z') / 1000;
   /** A week with every ranked table past ten rows, every course part, a full
    *  module table and 100 visitor-days, its names `len` characters long. */
-  const full = (len, docs = 12) => {
+  const full = (len) => {
     const path = (pre, i, end = '/') => `${pre}${'x'.repeat(len - pre.length - 3 - end.length)}-${String(i).padStart(2, '0')}${end}`;
     const ranked = (n, f) => Array.from({ length: n }, (_, i) => ({ ...f(i), views: 90 - i, uniques: 80 - i }));
     const tables = (k, pre) => ({
       ...week[k],
       pages: ranked(12, (i) => ({ path: path(pre, i) })),
       referrers: ranked(12, (i) => ({ name: path('r', i, '.example.com') })),
-      docs: ranked(docs, (i) => ({ path: path(`${pre}docs/`, i, '.pdf') })),
+      docs: ranked(12, (i) => ({ path: path(`${pre}docs/`, i, '.pdf') })),
     });
-    const audience = (names) => names.map((name, i) => ({ name, views: 90 - i, uniques: 80 - i, main: 60 - i, course: 20 }));
+    const readers = (names) => names.map((name, i) => ({ name, views: 90 - i, uniques: 80 - i, engaged: 60 - i }));
     return {
       ...week,
       site: tables('site', '/writing/'),
@@ -323,32 +315,29 @@ test('weeklyMail keeps its HTML under Gmail clipping: a full week fits, and long
         parts: PARTS.map((p, i) => ({ ...p, views: 20 + i, uniques: 10 + i })),
         modules: [1, 2, 3, 4].map((module) => ({ module, name: 'Evidence', known: 11, cells: Array.from({ length: 11 }, (_, i) => 99 - 8 * i) })),
       },
-      countries: audience(['US', 'SG', 'GB', 'AU', 'CA', 'DE', 'JP', 'IN', 'FR', 'NL', 'BR', 'KR']),
-      browsers: audience(Array.from({ length: 12 }, (_, i) => `Browser ${i}`)),
+      countries: readers(['US', 'SG', 'GB', 'AU', 'CA', 'DE', 'JP', 'IN', 'FR', 'NL', 'BR', 'KR']),
+      sources: readers(Array.from({ length: 12 }, (_, i) => path('r', i, '.example.com'))),
+      browsers: readers(Array.from({ length: 12 }, (_, i) => `Browser ${i}`)),
       crawl: { views: 40, uniques: 5 },
-      visitors: Array.from({ length: 100 }, (_, i) => ({ ...visitors[0], first: T - 60 * i, steps: [{ ts: T, kind: 'page', path: path('/writing/', i) }] })),
+      visitors: Array.from({ length: 100 }, (_, i) => ({ ...visitors[0], first: T - 60 * i, steps: Array.from({ length: 6 }, (_, j) => ({ ts: T, kind: 'page', path: path('/writing/', (i + j) % 100) })) })),
     };
   };
   const bytes = (s) => Buffer.byteLength(s);
   const ends = (html) => assert.match(html, />Counting<\/h2>[\s\S]*>© Michael Ritchot<\/td>[\s\S]*<\/html>$/);
-  // a busy week with 40-character names fits whole
-  const busy = weeklyMail(full(40, 3), SITE, DASH, NOW);
-  assert.ok(bytes(busy.html) < 95_000, `${bytes(busy.html)} bytes`);
-  assert.match(busy.html, />Latest 10<br>of 90 visitor-days</);
-  assert.match(busy.html, />10 of 12 pages</);
-  ends(busy.html);
-  // every table full: the list drops to five visitor-days to fit
+  // every table full of 40-character names fits whole
   const all = weeklyMail(full(40), SITE, DASH, NOW);
   assert.ok(bytes(all.html) < 95_000, `${bytes(all.html)} bytes`);
-  assert.match(all.html, />Latest 5<br>of 90 visitor-days</);
-  assert.match(all.html, />10 of 12 documents</);
+  assert.match(all.html, />Latest 8<br>of 90 visitor-days</);
+  assert.match(all.html, />10 of 13 pages</);
+  assert.match(all.html, />10 of 24 documents</);
   ends(all.html);
-  // 200-character names: five rows in each table as well, and both parts say so
-  const long = weeklyMail(full(200), SITE, DASH, NOW);
+  // 500-character names: five visitor-days and five rows in each table, and
+  // both parts say so
+  const long = weeklyMail(full(500), SITE, DASH, NOW);
   assert.ok(bytes(long.html) < 95_000, `${bytes(long.html)} bytes`);
   for (const part of [long.html, long.text]) {
     assert.match(part, /Latest 5(<br>| )of 90 visitor-days/);
-    assert.match(part, /5 of 12 pages/);
+    assert.match(part, /5 of 13 pages/);
     assert.match(part, /5 of 12 countries/);
   }
   assert.equal(count(long.text, /\n {4}Sep 9, \d\d:\d\d {2}/g), 5);
@@ -367,19 +356,20 @@ test('weeklyMail keeps its HTML under Gmail clipping for the longest names visit
     referrers: ranked((i) => ({ name: fill(`r${i}`, '&.', 253) })),
     docs: ranked((i) => ({ path: fill(`${pre}d${i}`, '&/', 512) })),
   });
-  const audience = (names) => names.map((name, i) => ({ name, views: 90 - i, uniques: 80 - i, main: 60 - i, course: 20 }));
+  const readers = (names) => names.map((name, i) => ({ name, views: 90 - i, uniques: 80 - i, engaged: 60 - i }));
   const d = {
     ...week,
     site: tables('site', '/'),
     course: { ...tables('course', C), parts: [...PARTS.map((p, i) => ({ ...p, views: 20 + i, uniques: 10 + i })), { key: 'other', label: 'Other', group: 'other', views: 2, uniques: 2 }] },
-    countries: audience(['US', 'SG', 'GB', 'AU', 'CA', 'DE', 'JP', 'IN', 'FR', 'NL', 'BR', 'KR']),
-    browsers: audience(Array.from({ length: 12 }, (_, i) => fill(`b${i}`, '&', 32))),
+    countries: readers(['US', 'SG', 'GB', 'AU', 'CA', 'DE', 'JP', 'IN', 'FR', 'NL', 'BR', 'KR']),
+    sources: readers(Array.from({ length: 12 }, (_, i) => fill(`r${i}`, '&.', 253))),
+    browsers: readers(Array.from({ length: 12 }, (_, i) => fill(`b${i}`, '&', 32))),
     visitors: Array.from({ length: 100 }, (_, i) => ({
       first: T - 60 * i,
       country: 'SG',
       browser: fill('b', '&', 32),
       referrer: fill(`r${i}`, '&.', 253),
-      steps: [{ ts: T, kind: 'page', path: fill(`/v${i}`, '&/', 512) }],
+      steps: Array.from({ length: 6 }, (_, j) => ({ ts: T, kind: 'page', path: fill(`/v${i}${j}`, '&/', 512) })),
     })),
   };
   const { html, text } = weeklyMail(d, SITE, DASH, NOW);
@@ -388,8 +378,8 @@ test('weeklyMail keeps its HTML under Gmail clipping for the longest names visit
   assert.match(text, /\nCounting\n[\s\S]*\nDashboard: https:\/\/stats\.ritchot\.me\/\?r=7$/);
   // five rows in each table and five visitor-days, and both parts say so
   for (const part of [html, text]) {
-    assert.match(part, /5 of 12 pages/);
-    assert.match(part, /5 of 12 documents/);
+    assert.match(part, /5 of 13 pages/);
+    assert.match(part, /5 of 24 documents/);
     assert.match(part, /Latest 5(<br>| )of 90 visitor-days/);
   }
   // names cut to 60 characters, the last an ellipsis, the same in both parts
@@ -422,7 +412,6 @@ test('weeklyMail dark mode: color-scheme meta tags, a media query, and Outlook v
   assert.match(head, /\[data-ogsb\] \.rt tr,\[data-ogsb\] \.rt td,\[data-ogsb\] \.rt th\{border-color:#2c2c34!important\}/);
   assert.doesNotMatch(html, /\blnk\b/);
   assert.match(head, /\.ba\{background-color:#78a0f0!important\}/);
-  assert.match(head, /\.bi\{background-color:#e6e2d9!important\}/);
   assert.match(head, /\[data-ogsc\] \.ink\{color:#e6e2d9!important\}/);
   assert.match(head, /\[data-ogsb\] \.bg\{background-color:#101014!important\}/);
   assert.match(head, /\[data-ogsb\] \.rule\{border-color:#2c2c34!important\}/);
@@ -450,21 +439,16 @@ test('mail HTML: the masthead and footer stack unless the screen is 1024px or wi
   // the site link keeps clear of the copyright where the rows join
   assert.match(body(html), /<td class="w-r t-fr t-t" valign="middle" style="display:block;[^"]*padding-right:17px;/);
   assert.match(head, /@media \(max-width: 480px\)\{\n\.stk\{display:block!important;width:auto!important;padding-bottom:12px!important\}\n\.stz\{padding:0!important\}/);
-  // the note cells: three to a row, the overview's four, the site's three, the course's four
-  assert.equal(count(body(html), /<td class="stk( stz)?" width="33%"/g), 15);
+  // the note cells: three to a row, the overview's one, the course's four
+  assert.equal(count(body(html), /<td class="stk( stz)?" width="33%"/g), 9);
   // 12px under each row but the last; the empty cells and the last note have
   // no padding once stacked, so nothing follows the last note
-  const overview = body(html).slice(body(html).indexOf('>Overview</h2>'), body(html).indexOf('>Main website</h2>'));
-  assert.match(overview, /<td class="stk" width="33%" valign="top" style="padding:0 21px 12px 0">Main website<br>/);
-  assert.match(overview, /<td class="stk stz" width="33%" valign="top" style="padding:0 21px 0px 0">All time, since Sep 1<br>/);
-  assert.equal(count(overview, /<td class="stk stz" width="33%" style="padding:0"><\/td>/g), 2);
-  // the notes stand a block apart from the chart's legend
-  assert.match(overview, /<\/span>AI literacy course<\/span><\/p>\n<table [^>]*class="soft t-l t-blk" style="margin-top:37\.4px;/);
-  // the audience bars show from 760px, as on the dashboard, and stay hidden
-  // where <style> is dropped: each table's bar head, then a bar cell per
-  // row, two countries and one browser
-  assert.equal(count(body(html), /<t[dh] class="w-b"( width="18%")? style="display:none;/g), 1 + 2 + (1 + 1));
-  assert.match(head, /@media \(min-width: 760px\)\{\n[^}]*\}\n[\s\S]*?\n\.w-b\{display:table-cell!important\}\n\}/);
+  const course = body(html).slice(body(html).indexOf('>AI literacy course</h2>'), body(html).indexOf('>Course parts</h3>'));
+  assert.match(course, /<td class="stk" width="33%" valign="top" style="padding:0 21px 12px 0">Share of all views<br>/);
+  assert.match(course, /<td class="stk stz" width="33%" valign="top" style="padding:0 21px 0px 0">Also read the main website that day<br>/);
+  assert.equal(count(course, /<td class="stk stz" width="33%" style="padding:0"><\/td>/g), 2);
+  // the notes stand a block apart from the chart
+  assert.match(body(html), /<table [^>]*class="soft t-l t-blk" style="margin-top:23\.8px;[^>]*>(?:(?!<\/table>)[\s\S])*All time, since Sep 1<br>/);
 });
 
 test('mail HTML: sizes follow the dashboard scale, the phone size inline and the wider ones by class', () => {
@@ -521,7 +505,8 @@ test('weeklyMail marks empty tables, a missing prior week, and no first day', ()
       ...week,
       total: { ...week.total, prev: null, allTime: { views: 0, uniques: 0, firstDay: null } },
       site: { ...week.site, ...empty },
-      course: { ...week.course, ...empty },
+      course: { ...week.course, ...empty, page: { views: 0, uniques: 0 }, parts: PARTS.map((p) => ({ ...p, views: 0, uniques: 0 })) },
+      sources: [],
       countries: [],
       browsers: [],
     },
@@ -529,50 +514,40 @@ test('weeklyMail marks empty tables, a missing prior week, and no first day', ()
     DASH,
   );
   assert.match(text, /Pages \(visitors \/ views\)\n {4}none/);
-  assert.match(text, /Referrers \(visitors \/ views\)\n {4}none/);
-  assert.match(text, /Countries \(visitors \/ main \/ course\)\n {4}none/);
-  // site pages, referrers, downloads; course module sections, referrers,
-  // downloads; countries, browsers; visitors: in the dashboard's words
-  assert.equal(count(html, /<p class="soft t-t" style="[^"]*font-style:italic[^"]*">Nothing in this range\.<\/p>/g), 9);
+  assert.match(text, /Countries \(read on \/ visitors\)\n {4}none/);
+  // countries, sources, pages, visitors, course parts, browsers, downloads:
+  // in the dashboard's words
+  assert.equal(count(html, /<p class="soft t-t" style="[^"]*font-style:italic[^"]*">Nothing in this range\.<\/p>/g), 7);
   assert.doesNotMatch(html, /None this week/);
   assert.doesNotMatch(text, /vs prior/);
   assert.doesNotMatch(html, /vs prior/);
-  assert.match(text, /\n {2}All time: 0 views, 0 total visitors\n {2}Counting since: No views yet/);
+  assert.match(text, /\n {2}All time: 0 total visitors, 0 views\n {2}Counting since: No views yet/);
   assert.match(html, />All time<br>/);
-  // each section's note, the main website's and the course's
-  assert.equal(count(html, />Counting since<br><span class="ink" style="color:#1e1c19">No views yet<\/span>/g), 2);
+  assert.match(html, />Counting since<br><span class="ink" style="color:#1e1c19">No views yet<\/span>/);
 });
 
 test('weeklyMail shows the top ten rows of a table and counts the rest', () => {
-  const pages = Array.from({ length: 12 }, (_, i) => ({ path: `/p${i}/`, views: 20 - i, uniques: 20 - i }));
+  const pages = Array.from({ length: 12 }, (_, i) => ({ path: `/p${i}/`, views: 40 - i, uniques: 40 - i }));
   const { text, html } = weeklyMail({ ...week, site: { ...week.site, pages } }, SITE, DASH);
-  assert.match(text, /\/p9\//);
-  assert.doesNotMatch(text, /\/p10\//);
-  assert.match(html, />10 of 12 pages</);
-  assert.doesNotMatch(html, /p10/);
-  assert.match(html, />2 referrers</);
-  // the text part names the cut as well, and only a cut
-  assert.match(text, /\/p9\/\n {4}10 of 12 pages\n/);
-  assert.doesNotMatch(text, /2 referrers/);
-});
-
-test('weeklyMail says when the course had no views, in both parts', () => {
-  const parts = week.course.parts.map((p) => ({ ...p, views: 0, uniques: 0 }));
-  const { text, html } = weeklyMail({ ...week, course: { ...week.course, parts } }, SITE, DASH);
-  assert.match(text, /Course parts \(visitors \/ views\)\n {4}none\n/);
-  assert.doesNotMatch(text, /For decision-makers/);
-  assert.match(html, />Course parts<\/h3>\n<p[^>]*>Nothing in this range\.<\/p>/);
+  assert.doesNotMatch(html + text, /\/p10\/|p10/);
+  // both parts name the cut, and only a cut
+  assert.match(html, />10 of 13 pages</);
+  assert.match(text, /\/p9\/\n {4}10 of 13 pages\n/);
+  assert.doesNotMatch(html + text, /\d (?:sources|countries|browsers?|documents)\b/);
 });
 
 test('weeklyMail shades the module sections as the dashboard does, in both parts', () => {
   const modules = [
     { module: 1, name: 'Context', known: 3, cells: [8, 5, 3, 1] },
     { module: 2, name: 'Evidence', known: 2, cells: [0, 2] },
+    { module: 3, name: 'Mechanism', known: 2, cells: [0, 0] },
   ];
   const { text, html } = weeklyMail({ ...week, course: { ...week.course, modules } }, SITE, DASH);
   assert.match(text, /Module sections \(visitor-days that opened each section\)\n {4}Module 1 · Context: 8, 5, 3, 1\n {4}Module 2 · Evidence: 0, 2\n/);
   // shaded by share of the module's first section: 75% and up, 50%, 25%, under 25%
   assert.match(html, /M1<\/span><\/th><td class="h4"[^>]*>8<\/td><td class="h3"[^>]*>5<\/td><td class="h2"[^>]*>3<\/td><td class="h1"[^>]*>1<\/td><\/tr>/);
+  // a module nobody opened is left out
+  assert.doesNotMatch(html + text, /Module 3 · Mechanism|>M3</);
   // a module nobody started at section 1 shades by its largest cell; a
   // section a module lacks stays empty
   assert.match(html, /M2<\/span><\/th><td class="soft"[^>]*>0<\/td><td class="h4"[^>]*>2<\/td><td><\/td><td><\/td><\/tr>/);
@@ -587,63 +562,42 @@ test('weeklyMail shades the module sections as the dashboard does, in both parts
 
 test('weeklyMail lists the latest visitor-days as the dashboard does, in both parts', () => {
   const { text, html } = weeklyMail({ ...week, visitors }, SITE, DASH);
-  assert.match(html, />Visitors<\/h2>\n<p[^>]*>Latest 2<br>of 90 visitor-days<\/p>/);
-  // the time in the zone, the linked entry page, its page count and section,
-  // then country, browser and referrer
+  assert.match(html, />Latest visitors<\/h2>\n<p[^>]*>Latest 2<br>of 90 visitor-days<\/p>/);
+  // the time in the zone, the pages opened in order, then country and source
   // a table row each, padded and ruled in the cell, as Outlook for Windows
   // pads nothing else
   assert.match(
     html,
-    /<tr><td class="rule" style="padding:25px 0 11px;border-bottom:1px solid #d9d3c7">Sep 9, 11:04<br><a class="ink t-b" href="https:\/\/ritchot\.me\/writing\/"[^>]*font-weight:600[^>]*>\/<wbr>writing\/<wbr><\/a> <span[^>]*>2 pages<\/span> <span class="rule"[^>]*>Both<\/span><br>Singapore · Safari · google\.com<\/td><\/tr>/,
+    /<tr><td class="rule" style="padding:0px 0 11px;border-bottom:1px solid #d9d3c7">Sep 9, 11:04<br><span class="ink t-b"[^>]*><a class="ink" href="https:\/\/ritchot\.me\/writing\/"[^>]*>\/<wbr>writing\/<wbr><\/a>, <a [^>]*>Landing page<\/a><\/span><br>Singapore · google\.com<\/td><\/tr>/,
   );
-  assert.match(html, /<tr><td class="rule" style="padding:22px 0 11px;[^"]*">Sep 9, 10:04<br><a [^>]*>Landing page<\/a> <span[^>]*>1 page<\/span> <span class="rule"[^>]*>Course<\/span><br>Unknown · Chrome · Direct<\/td><\/tr>/);
-  assert.doesNotMatch(body(html), /<div class="rule"/);
-  assert.match(text, /\nVisitors\n {2}Latest 2 of 90 visitor-days\n\n {4}Sep 9, 11:04 {2}\/writing\/ {2}2 pages {2}Both\n {4}Singapore · Safari · google\.com\n/);
-  assert.match(text, /\n {4}Sep 9, 10:04 {2}Landing page {2}1 page {2}Course\n {4}Unknown · Chrome · Direct\n/);
-  // ten at most, and the note counts the rows shown
-  const many = Array.from({ length: 12 }, () => visitors[1]);
-  const cut = weeklyMail({ ...week, visitors: many }, SITE, DASH);
-  assert.equal(count(cut.html, />Landing page<\/a>/g), 10);
-  assert.match(cut.html, />Latest 10<br>of 90 visitor-days</);
-  assert.equal(count(cut.text, /Landing page {2}1 page/g), 10);
+  assert.match(html, /<tr><td class="rule" style="padding:11px 0 11px;[^"]*">Sep 9, 10:04<br><span [^>]*><a [^>]*>Landing page<\/a><\/span><br>Unknown · Direct or unknown<\/td><\/tr>/);
+  assert.match(text, /\nLatest visitors\n {2}Latest 2 of 90 visitor-days\n\n {4}Sep 9, 11:04 {2}\/writing\/, Landing page\n {4}Singapore · google\.com\n/);
+  // four pages, then a count of the rest; a download says so
+  const step = (path, kind = 'page') => ({ ts: T1, kind, path });
+  const long = { ...visitors[1], steps: [step('/'), step('/about/'), step('/resume.pdf', 'doc'), step('/a/'), step('/b/'), step('/c/')] };
+  const cut = weeklyMail({ ...week, visitors: Array.from({ length: 12 }, () => long) }, SITE, DASH);
+  assert.equal(count(cut.text, /Homepage, \/about\/, downloaded \/resume\.pdf, \/a\/ and 2 more\n/g), 8);
+  assert.equal(count(cut.html, />Homepage<\/a>, .*, downloaded <a .*<\/span> <span style="white-space:nowrap">and 2 more<\/span><br>/g), 8);
+  assert.match(cut.html, />Latest 8<br>of 90 visitor-days</);
 });
 
-test('weeklyMail cuts each name in a visitor-day\'s line to 36 code points, so a phone needs no sideways scroll', () => {
+test('weeklyMail cuts a long source in a visitor-day\'s line to 36 code points, so a phone needs no sideways scroll', () => {
   const host = `${'a'.repeat(60)}.example.com`;
-  const browser = 'B'.repeat(32);
-  const long = { ...visitors[1], country: 'SG', browser, referrer: host };
+  const long = { ...visitors[1], country: 'SG', referrer: host };
   const { text, html } = weeklyMail({ ...week, visitors: [long] }, SITE, DASH);
   const cutHost = `${'a'.repeat(35)}…`;
-  assert.match(html, new RegExp(`<br>Singapore · ${browser} · ${cutHost}</td></tr>`));
-  assert.match(text, new RegExp(`\\n {4}Singapore · ${browser} · ${cutHost}\\n`));
+  assert.match(html, new RegExp(`<br>Singapore · ${cutHost}</td></tr>`));
+  assert.match(text, new RegExp(`\\n {4}Singapore · ${cutHost}\\n`));
   assert.ok(!html.includes(host) && !text.includes(host));
   // a name of 36 or fewer stays whole
   const fit = `${'c'.repeat(32)}.com`;
   assert.match(weeklyMail({ ...week, visitors: [{ ...long, referrer: fit }] }, SITE, DASH).html, new RegExp(` · ${fit}</td></tr>`));
 });
 
-test('weeklyMail notes the unknown countries and other browsers under their tables', () => {
-  const { text, html } = weeklyMail(
-    {
-      ...week,
-      countries: [...week.countries, { name: '', views: 9, uniques: 9, main: 9, course: 0 }],
-      browsers: [...week.browsers, { name: 'Other', views: 18, uniques: 18, main: 18, course: 0 }],
-    },
-    SITE,
-    DASH,
-  );
-  assert.match(html, />3 countries<br>Unknown 10%<\/p>/);
-  assert.match(html, />2 browsers<br>Other 20%<\/p>/);
-  assert.match(text, /Unknown \(10%\)\n {4}Unknown 10%\n/);
-  assert.match(text, /Other \(20%\)\n {4}Other 20%\n/);
-  // none to note, no line
-  assert.doesNotMatch(weeklyMail(week, SITE, DASH).html, />Unknown \d|>Other \d/);
-});
-
 test('weeklyMail tables: names that visitors send break anywhere, fixed names at spaces', () => {
   // the collector keeps an unknown Sec-CH-UA brand as up to 32 characters
   const brand = 'W'.repeat(32);
-  const { html } = weeklyMail({ ...week, browsers: [{ name: brand, views: 1, uniques: 1, main: 1, course: 0 }] }, SITE, DASH);
+  const { html } = weeklyMail({ ...week, browsers: [{ name: brand, views: 1, uniques: 1 }] }, SITE, DASH);
   assert.match(html, new RegExp(`<td style="[^"]*word-break:break-word">${brand}</td>`));
   for (const name of ['Canada', 'Landing page']) {
     assert.match(html, new RegExp(`<td style="padding:7px 5px 7px 0;font-family:'Source Serif 4',Georgia,serif">${name}</td>`));
@@ -653,19 +607,20 @@ test('weeklyMail tables: names that visitors send break anywhere, fixed names at
 test('weeklyMail figure and bar columns share one width in every table, so they line up', () => {
   const { html } = weeklyMail(week, SITE, DASH);
   const heads = [...html.matchAll(/<th class="soft t-s" align="right"([^>]*)>([^<]*)<\/th>/g)];
-  // two each in pages, parts, referrers and downloads, four in each audience table
-  assert.equal(heads.length, 2 * 6 + 4 * 2);
-  for (const [, attrs, h] of heads) assert.match(attrs, /^ width="14%" style=/, h);
+  // two each in countries, sources, pages, parts, browsers and downloads
+  assert.equal(heads.length, 2 * 6);
+  // "Read on" keeps to one line on a phone
+  for (const [, attrs, h] of heads) assert.match(attrs, /^ width="14%" style="white-space:nowrap;/, h);
   // a bar column beside every ranked table, at one width
-  assert.equal(count(html, /<th( class="w-b")? width="18%"/g), 8);
+  assert.equal(count(html, /<th width="18%"/g), 6);
   // every ranked table sets its names and figures at 0.8rem, as the dashboard's
-  assert.equal(count(html, /class="ink rt t-t" style="border-collapse:collapse;font-family:'IBM Plex Mono'[^"]*;font-size:13\.6px;/g), 8);
+  assert.equal(count(html, /class="ink rt t-t" style="border-collapse:collapse;font-family:'IBM Plex Mono'[^"]*;font-size:13\.6px;/g), 6);
 });
 
 test('weeklyMail figures use lining numerals, as the dashboard does', () => {
   const { html } = weeklyMail(week, SITE, DASH);
   const spans = html.match(/<span class="ink t-fn" style="[^"]*font-size:27\.2px[^"]*">/g) ?? [];
-  assert.equal(spans.length, 9);
+  assert.equal(spans.length, 6);
   for (const span of spans) {
     assert.match(span, /font-variant-numeric:lining-nums tabular-nums/);
     // Georgia has old-style figures only, so it comes after serifs with lining ones
@@ -723,12 +678,14 @@ test('the digest counts a visitor-day under the referrer of its first page, as t
     site: { ...agg.site, prev: null, allTime },
     course: { ...agg.course, prev: null, allTime },
     both: agg.both,
+    engaged: agg.engaged,
+    sources: agg.sources,
     countries: agg.countries,
     browsers: agg.browsers,
   };
   const { text, html } = weeklyMail(d, SITE, DASH);
-  assert.match(text, /Referrers \(visitors \/ views\)\n +1 \/ +3 {2}google\.com\n +1 \/ +1 {2}Direct\n/);
-  assert.match(html, />google\.<wbr>com<\/td><td[^>]*>1<\/td><td[^>]*>3<\/td>/);
+  assert.match(text, /Came from \(read on \/ visitors\)\n +1 \/ +1 {2}google\.com\n +0 \/ +1 {2}Direct or unknown\n/);
+  assert.match(html, />google\.<wbr>com<\/td><td[^>]*>1<\/td><td[^>]*>1<\/td>/);
 });
 
 test('mail escapes paths and referrers, which visitors control, in both parts', () => {
@@ -744,21 +701,21 @@ test('mail escapes paths and referrers, which visitors control, in both parts', 
           { path: evil, views: 2, uniques: 2 },
           { path: forged, views: 1, uniques: 1 },
         ],
-        referrers: [
-          { name: '<b>r</b>', views: 1, uniques: 1 },
-          { name: `moc.elgoog${rlo}x`, views: 1, uniques: 1 },
-        ],
         docs: [{ path: '/<i>.pdf', views: 1, uniques: 1 }],
       },
-      browsers: [{ name: '<svg onload=x>', views: 1, uniques: 1, main: 1, course: 0 }],
+      sources: [
+        { name: '<b>r</b>', views: 1, uniques: 1, engaged: 1 },
+        { name: `moc.elgoog${rlo}x`, views: 1, uniques: 1, engaged: 1 },
+      ],
+      browsers: [{ name: '<svg onload=x>', views: 1, uniques: 1 }],
       visitors: [{ first: 0, country: null, browser: '<u>b</u>', referrer: `<s>${rlo}`, steps: [{ ts: 0, kind: 'page', path: evil }] }],
     },
     SITE,
     DASH,
   );
   assert.doesNotMatch(html, /<img|<b>|<i>|<svg|<u>|<s>/);
-  assert.match(html, /&lt;u&gt;b&lt;\/u&gt; · &lt;s&gt;\?/);
-  assert.match(text, /\n {4}Unknown · <u>b<\/u> · <s>\?\n/);
+  assert.match(html, /Unknown · &lt;s&gt;\?/);
+  assert.match(text, /\n {4}Unknown · <s>\?\n/);
   assert.match(html, /&lt;img src=x onerror=alert\(1\)&gt;/);
   assert.match(html, /&lt;b&gt;r&lt;\/<wbr>b&gt;/);
   assert.match(html, /&lt;svg onload=x&gt;/);
@@ -795,30 +752,18 @@ test('mail links a stored path only when it is a site path: one leading slash, n
   );
   assert.doesNotMatch(html, /href="[^"]*(evil|javascript|\\)/);
   // each name shows without a link, in the pages and downloads tables and
-  // as a visitor's entry, set as a linked entry is
+  // in a visitor's line
   const cell = (name) => new RegExp(`<td style="padding:7px 5px 7px 0;[^"]*">${name}</td>`, 'g');
   assert.equal(count(html, cell('/<wbr>/<wbr>evil\\.example/<wbr>x')), 2);
   assert.equal(count(html, cell('javascript:alert\\(1\\)')), 2);
   assert.equal(count(html, cell('\\\\evil')), 2);
-  assert.match(html, /<span class="ink t-b" style="color:#1e1c19;margin-right:7px;[^"]*font-weight:600[^"]*">javascript:alert\(1\)<\/span> <span/);
+  assert.match(html, /<span class="ink t-b" style="[^"]*">javascript:alert\(1\)<\/span><br>/);
   assert.equal(count(html, /<span class="ink t-b"/g), 3);
   for (const name of bad) assert.ok(text.includes(`  ${name}\n`), name);
   // a site path still links, in the tables and the list
   const ok = weeklyMail({ ...week, visitors }, SITE, DASH).html;
   assert.match(ok, /<a class="ink" href="https:\/\/ritchot\.me\/x\/"/);
-  assert.match(ok, /<a class="ink t-b" href="https:\/\/ritchot\.me\/writing\/"/);
-});
-
-test('weeklyMail sets the Other course part apart from the decision-maker series, in both parts', () => {
-  const parts = [...week.course.parts, { key: 'other', label: 'Other', group: 'other', views: 2, uniques: 1 }];
-  const { text, html } = weeklyMail({ ...week, course: { ...week.course, parts } }, SITE, DASH);
-  // text: the three series under their heading, then a blank line, then Other
-  assert.match(text, / {4}For decision-makers\n(?: +\d+ \/ +\d+ {2}[^\n]+\n){3}\n +1 \/ +2 {2}Other\n\n {2}Module sections/);
-  // HTML: no heading of its own, as on the dashboard, and a heading's space above it
-  assert.equal(count(html, /<td class="soft t-s" colspan="4"/g), 2);
-  assert.match(html, />Behind the build<\/td>[^\n]*<\/tr>\n<tr [^>]*><td style="padding:19px 5px 7px 0;font-family:'Source Serif 4',Georgia,serif">Other<\/td><td align="right">1<\/td><td align="right">2<\/td>/);
-  // any other row keeps the usual padding
-  assert.equal(count(html, /padding:19px 5px 7px 0/g), 1);
+  assert.match(ok, /<span class="ink t-b"[^>]*><a class="ink" href="https:\/\/ritchot\.me\/writing\/"/);
 });
 
 test('no em dash in either part of either mail', () => {

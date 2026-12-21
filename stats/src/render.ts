@@ -1,5 +1,5 @@
 import { BURST_SEC, TRAIL_LIMIT } from './queries.ts';
-import { COURSE_PREFIX, isCourse, pathLabel } from './sections.ts';
+import { allDocs, COURSE_NAME, COURSE_PREFIX, pageLabel, pagesRead, pathLabel, readersFirst } from './sections.ts';
 import type {
   Dashboard,
   ModuleRow,
@@ -29,9 +29,9 @@ export const CAPPED = `Figures count only the newest ${fmt(TRAIL_LIMIT)} views a
 const TOP = 10;
 
 /** Visitor-days listed before the rest of the latest VISITOR_LIMIT fold. */
-const VISITORS_SHOWN = 8;
+export const VISITORS_SHOWN = 8;
 /** Pages a visitor's row names before the rest fold. */
-const PAGES_SHOWN = 4;
+export const PAGES_SHOWN = 4;
 
 const LADDER = [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10];
 
@@ -305,17 +305,11 @@ const sourceHtml = (name: string): string => (name ? hostHtml(name) : '<em>Direc
 const refRows = (rows: NameRow[]): Row[] =>
   rows.map((p) => ({ name: sourceHtml(p.name), cells: [fmt(p.uniques), fmt(p.views)], bar: p.uniques }));
 
-/** Countries or sources, the most visitors who read on first. */
 const readerRows = (rows: readonly ReaderRow[], name: (n: string) => string): Row[] =>
-  [...rows]
-    .sort((a, b) => b.engaged - a.engaged || b.uniques - a.uniques)
-    .map((p) => ({ name: name(p.name), cells: [fmt(p.engaged), fmt(p.uniques)], bar: p.engaged }));
+  readersFirst(rows).map((p) => ({ name: name(p.name), cells: [fmt(p.engaged), fmt(p.uniques)], bar: p.engaged }));
 
-/** The label of a main-website page or a visitor's step. */
-const pageLabel = (path: string): string => (path === '/' ? 'Homepage' : pathLabel(path));
-
-const docRows = (rows: PathRow[], site: string, label: (p: string) => string): Row[] =>
-  rows.map((p) => ({ name: linkTo(site, p.path, label(p.path)), cells: [fmt(p.uniques), fmt(p.views)], bar: p.views }));
+const docRows = (rows: PathRow[], site: string): Row[] =>
+  rows.map((p) => ({ name: linkTo(site, p.path, p.path), cells: [fmt(p.uniques), fmt(p.views)], bar: p.views }));
 
 const tableNote = (n: number, one: string, many?: string): string => (n ? noteLines(plural(n, one, many)) : '');
 
@@ -393,7 +387,7 @@ const trend = (series: readonly Point[], chart: string, tone: 'ink' | 'ai', unit
 /** The course's own figures, behind a line with its visitors and views. */
 function courseHtml(d: Dashboard, c: Ctx): string {
   const s = d.course;
-  const name = 'AI literacy course';
+  const name = COURSE_NAME;
   const chart = barChart(s.series, c.unit, {
     id: 'course-chart',
     title: `${name}: visitors per ${c.unit}`,
@@ -405,7 +399,7 @@ function courseHtml(d: Dashboard, c: Ctx): string {
   });
   const trendNote: NoteItem[] = [['Share of all views', esc(pctOf(s.page.views, d.total.page.views))]];
   if (d.unit !== 'month') {
-    trendNote.push(['All time', lines(plural(s.allTime.views, 'view'), `${fmt(s.allTime.uniques)} ${visitorWord('day')}`)]);
+    trendNote.push(['All time', lines(`${fmt(s.allTime.uniques)} ${visitorWord('day')}`, plural(s.allTime.views, 'view'))]);
   }
   trendNote.push(
     ['Counting since', esc(s.allTime.firstDay ? shortDate(s.allTime.firstDay) : 'No views yet')],
@@ -497,7 +491,7 @@ const CONTENTS: readonly [string, string][] = [
   ['from', 'Where readers are'],
   ['read', 'What they read'],
   ['visitors', 'Latest visitors'],
-  ['course', 'AI literacy course'],
+  ['course', COURSE_NAME],
   ['more', 'Browsers and downloads'],
   ['counting', 'Counting'],
 ];
@@ -590,7 +584,6 @@ export function renderDashboard(
       `${sub('Countries')}${rankTable(['Country', 'Read on', 'Visitors'], readerRows(d.countries, (n) => esc(clean(countryName(n || null)))), {
         more: (n) => `All ${plural(n, 'country', 'countries')}`,
       })}`,
-      noteLines('Read on: opened any page', 'beyond the homepage'),
     ) +
       block(
         `${sub('Came from')}${rankTable(['Source', 'Read on', 'Visitors'], readerRows(d.sources, sourceHtml), {
@@ -599,13 +592,12 @@ export function renderDashboard(
       ),
   );
 
-  // --- what they read: the main website's pages, the course as one row ---
-  const pageRows = pathRows(d.site.pages, site, pageLabel);
-  if (d.course.page.views) {
-    const { uniques, views } = d.course.page;
-    pageRows.push({ name: '<a href="#course">AI literacy course</a>', cells: [fmt(uniques), fmt(views)], bar: uniques });
-    pageRows.sort((a, b) => b.bar - a.bar);
-  }
+  // --- what they read ---
+  const pageRows = pagesRead(d).map((p) => ({
+    name: p.path === COURSE_PREFIX ? `<a href="#course">${COURSE_NAME}</a>` : linkTo(site, p.path, pageLabel(p.path)),
+    cells: [fmt(p.uniques), fmt(p.views)],
+    bar: p.uniques,
+  }));
   const read = section(
     'read',
     'What they read',
@@ -623,7 +615,6 @@ export function renderDashboard(
   );
 
   // --- browsers and downloads ---
-  const docs = [...d.site.docs, ...d.course.docs].sort((a, b) => b.views - a.views || b.uniques - a.uniques);
   const more = section(
     'more',
     'Browsers and downloads',
@@ -638,7 +629,7 @@ export function renderDashboard(
         )}`,
       ) +
         block(
-          `${sub('Downloads')}${rankTable(['Document', 'Visitors', 'Downloads'], docRows(docs, site, (p) => p), {
+          `${sub('Downloads')}${rankTable(['Document', 'Visitors', 'Downloads'], docRows(allDocs(d), site), {
             more: (n) => `All ${plural(n, 'document')}`,
           })}`,
         ),

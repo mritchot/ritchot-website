@@ -444,7 +444,7 @@ body > header {
 main {
   flex: 1;
   align-content: start;
-  padding-block: 4rem 0;
+  padding-block: 2.75rem 0;
 }
 
 .span.head {
@@ -460,7 +460,7 @@ main {
 /* one row of a section: content in the text column, figures in the note
    column from 80.75em; below that the figures follow the content */
 .blk {
-  margin-block-start: 2.2rem;
+  margin-block-start: 1.4rem;
 }
 
 /* blocks and rows carry .span too; this must outrank .span > .span */
@@ -699,14 +699,14 @@ details.toc-inline > summary.label {
 /* --- sections --- */
 
 .sect {
-  margin-block-start: 3.6rem;
+  margin-block-start: 2.2rem;
 }
 
 .sect > .rule {
   grid-column: text-start / note-end;
   border: 0;
   border-block-start: 1px solid var(--line);
-  margin-block-end: 1.2rem;
+  margin-block-end: 0.9rem;
 }
 
 .sect > .rule + .blk {
@@ -730,7 +730,7 @@ figcaption h3 {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   grid-template-rows: auto auto auto;
   column-gap: 1.25rem;
-  margin-block-end: 2rem;
+  margin-block-end: 1.4rem;
 }
 
 .fig {
@@ -1326,7 +1326,7 @@ svg.bar rect {
 /* --- footer (Footer.astro) --- */
 
 body > footer {
-  margin-block-start: 4rem;
+  margin-block-start: 2.75rem;
   border-block-start: 1px solid var(--line);
   font-family: var(--font-mono);
   font-size: var(--text--1);

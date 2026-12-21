@@ -5,11 +5,12 @@ import { MODULES, PARTS } from '../src/sections.ts';
 
 const C = '/courses/ai-literacy/';
 const series = [
-  { label: '2026-09-01', views: 10, uniques: 7, main: 6, course: 4 },
-  { label: '2026-09-02', views: 0, uniques: 0, main: 0, course: 0 },
-  { label: '2026-09-03', views: 30, uniques: 20, main: 18, course: 12 },
+  { label: '2026-09-01', views: 10, uniques: 7 },
+  { label: '2026-09-02', views: 0, uniques: 0 },
+  { label: '2026-09-03', views: 30, uniques: 20 },
 ];
-const sectionSeries = (k) => series.map(({ label, ...p }) => ({ label, views: p[k], uniques: Math.round(p[k] * 0.6) }));
+const VIEWS = { main: [6, 0, 18], course: [4, 0, 12], views: [10, 0, 30] };
+const sectionSeries = (k) => series.map(({ label }, i) => ({ label, views: VIEWS[k][i], uniques: Math.round(VIEWS[k][i] * 0.6) }));
 
 const section = (k, extra = {}) => ({
   page: { views: k === 'main' ? 60 : 40, uniques: k === 'main' ? 45 : 30 },
@@ -64,10 +65,10 @@ const dashboard = {
     { name: 'linkedin.com', views: 10, uniques: 10, engaged: 12 },
   ],
   countries: [
-    { name: 'SG', views: 60, uniques: 40, engaged: 25, main: 30, course: 12 },
-    { name: 'US', views: 40, uniques: 30, engaged: 10, main: 28, course: 2 },
+    { name: 'SG', views: 60, uniques: 40, engaged: 25 },
+    { name: 'US', views: 40, uniques: 30, engaged: 10 },
   ],
-  browsers: [{ name: 'Chrome', views: 60, uniques: 40, engaged: 25, main: 30, course: 12 }],
+  browsers: [{ name: 'Chrome', views: 60, uniques: 40, engaged: 25 }],
   crawl: { views: 0, uniques: 0 },
   zoneLabel: 'Singapore (UTC+08:00)',
   offsetSec: 8 * 3600,
@@ -166,13 +167,12 @@ test('barChart x labels: every 7th of 30 days counted back from the last, every 
 
 test('perDayTable lists newest first with full dates, in the columns given', () => {
   const html = perDayTable(series, 'day', [
-    ['Main', (p) => p.main],
-    ['Course', (p) => p.course],
-    ['Total views', (p) => p.views],
+    ['Visitors', (p) => p.uniques],
+    ['Views', (p) => p.views],
   ]);
   assert.match(html, /<details class="per-day"><summary class="label">Per day<\/summary>/);
-  assert.match(html, /<th>Day<\/th><th class="n">Main<\/th><th class="n">Course<\/th><th class="n">Total views<\/th>/);
-  assert.match(html, /<tbody><tr><th scope="row" class="name">Thu, Sep 3, 2026<\/th><td class="n">18<\/td><td class="n">12<\/td><td class="n">30<\/td>/);
+  assert.match(html, /<th>Day<\/th><th class="n">Visitors<\/th><th class="n">Views<\/th>/);
+  assert.match(html, /<tbody><tr><th scope="row" class="name">Thu, Sep 3, 2026<\/th><td class="n">20<\/td><td class="n">30<\/td>/);
 });
 
 test('renderDashboard escapes content and never emits inline style or script', () => {
@@ -248,7 +248,7 @@ test('where readers are: countries and sources, the most who read on first', () 
     ['linkedin.<wbr>com', '12', '10'],
     ['news.<wbr>ycombinator.<wbr>com', '3', '15'],
   ]);
-  assert.match(from, /<span>Read on: opened any page<\/span><span>beyond the homepage<\/span>/);
+  assert.doesNotMatch(from, /opened any page/);
 });
 
 test('what they read: the main website\'s pages with the course as one row', () => {
@@ -334,8 +334,8 @@ test('every stored field is escaped, in attribute context as well as text', () =
       docs: [{ path: `${C}<q>.pdf`, views: 1, uniques: 1 }],
     },
     sources: [{ name: 'a"><b>evil</b>', views: 1, uniques: 1, engaged: 1 }],
-    browsers: [{ name: '<img src=x onerror=alert(1)>', views: 1, uniques: 1, main: 1, course: 0 }],
-    countries: [{ name: '<x>', views: 1, uniques: 1, main: 1, course: 0 }],
+    browsers: [{ name: '<img src=x onerror=alert(1)>', views: 1, uniques: 1 }],
+    countries: [{ name: '<x>', views: 1, uniques: 1 }],
     visitors: [
       {
         first: 1789000000,
@@ -370,8 +370,8 @@ test('control, line separator and bidi characters in stored names show as "?" on
       docs: [{ path: '/d\u2028e.pdf', views: 1, uniques: 1 }],
     },
     sources: [{ name: `moc.elgoog${rlo}x`, views: 1, uniques: 1, engaged: 1 }],
-    browsers: [{ name: `Chrome${rlo}`, views: 1, uniques: 1, main: 1, course: 0 }],
-    countries: [{ name: 'S\nG', views: 1, uniques: 1, main: 1, course: 0 }],
+    browsers: [{ name: `Chrome${rlo}`, views: 1, uniques: 1 }],
+    countries: [{ name: 'S\nG', views: 1, uniques: 1 }],
     visitors: [
       {
         first: 1789000000,
@@ -497,8 +497,8 @@ test('ranked tables head each row with its name and hide the bar column', () => 
 
 test('all time: month buckets, no prior-period delta, open-ended span', () => {
   const months = [
-    { label: '2026-08', views: 5, uniques: 4, main: 5, course: 0 },
-    { label: '2026-09', views: 7, uniques: 6, main: 4, course: 3 },
+    { label: '2026-08', views: 5, uniques: 4 },
+    { label: '2026-09', views: 7, uniques: 6 },
   ];
   const html = render(
     {
@@ -526,8 +526,8 @@ test('Counting: the local-day note names the chart unit and needs a zone offset'
   assert.match(render(dashboard), /counts on both, so the per-day figures can add up/);
   assert.doesNotMatch(render({ ...dashboard, offsetSec: 0 }), /two local days/);
   const months = [
-    { label: '2026-08', views: 5, uniques: 4, main: 5, course: 0 },
-    { label: '2026-09', views: 7, uniques: 6, main: 4, course: 3 },
+    { label: '2026-08', views: 5, uniques: 4 },
+    { label: '2026-09', views: 7, uniques: 6 },
   ];
   const all = render(
     {
@@ -545,8 +545,8 @@ test('Counting: the local-day note names the chart unit and needs a zone offset'
 
 test('24 hours: hour buckets, prior-period delta, hour labels', () => {
   const hours = [
-    { label: '2026-09-06T14', views: 2, uniques: 2, main: 2, course: 0 },
-    { label: '2026-09-07T13', views: 5, uniques: 3, main: 1, course: 4 },
+    { label: '2026-09-06T14', views: 2, uniques: 2 },
+    { label: '2026-09-07T13', views: 5, uniques: 3 },
   ];
   const html = render(
     {
