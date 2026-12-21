@@ -1485,6 +1485,51 @@ body > footer .rights {
   .head h1 {
     font-size: 1.9rem;
   }
+
+  /* the time zone on its own line under the range */
+  .intro .range,
+  .intro .zone {
+    display: block;
+  }
+
+  .intro .range::after {
+    content: none;
+  }
+
+  .intro .zone a {
+    margin-inline: 0 0.5em;
+  }
+}
+
+/* each figure on its own row: numeral, then its label over its detail */
+@media screen and (max-width: 47.49em) {
+  .figs {
+    grid-template-columns: max-content minmax(0, 1fr);
+    grid-template-rows: none;
+    gap: 0.75rem;
+  }
+
+  .fig {
+    grid-column: 1 / -1;
+    grid-row: auto;
+    grid-template-columns: subgrid;
+    grid-template-rows: auto auto;
+    align-items: baseline;
+  }
+
+  .fig .n {
+    grid-area: 1 / 1;
+    margin-block: 0;
+  }
+
+  .fig .k {
+    grid-area: 1 / 2;
+    align-self: baseline;
+  }
+
+  .fig .d {
+    grid-area: 2 / 2;
+  }
 }
 
 @media (max-width: 29.99em) {
@@ -1492,18 +1537,13 @@ body > footer .rights {
     font-size: 1.6rem;
   }
 
-  /* "Total visitors" stays on one line in a phone's figure column from 360px */
+  /* a figure's detail stays on one line from 320px */
   .fig .k {
     font-size: 0.69rem;
   }
 
-  /* "vs prior period" stays whole in a phone's figure column from 360px */
   .fig .d {
     font-size: 0.65rem;
-  }
-
-  .figs {
-    column-gap: 0.5rem;
   }
 
   .chart .bars {
