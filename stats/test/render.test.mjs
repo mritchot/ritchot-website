@@ -227,7 +227,7 @@ test('sections: ids in reading order, seven contents links in the rail and inlin
   for (const id of ids) assert.equal(count(html, new RegExp(`<li><a href="#${id}">`, 'g')), 2, id);
   assert.match(html, /<ol class="spine">/);
   assert.match(html, /<script src="\/contents\.js" defer><\/script>/);
-  assert.match(html, /<summary class="label">Contents, 7 sections<\/summary>/);
+  assert.match(html, /<summary class="label">Contents<\/summary>/);
   assert.match(html, /<h2 id="course-h">AI literacy course<\/h2><p class="note label"><span>\/courses\/ai-literacy\/<\/span><\/p>/);
   // the last three sections fold behind a line that sums them up
   for (const [id, summary] of [['course', '30 visitors, 40 views'], ['more', '1 browser, 3 downloads'], ['counting', 'How visitors are counted']]) {

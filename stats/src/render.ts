@@ -697,7 +697,7 @@ export function renderDashboard(
 </aside></div>
 <div class="intro">
 <p class="label"><span class="range">${esc(rangeLabel)}</span> <span class="zone">${zone}</span></p>
-<details class="toc-inline"><summary class="label">Contents, ${CONTENTS.length} sections</summary><nav aria-label="Contents"><ol>${contentsList}</ol></nav></details>
+<details class="toc-inline"><summary class="label">Contents</summary><nav aria-label="Contents"><ol>${contentsList}</ol></nav></details>
 </div>
 ${overview}
 ${from}
