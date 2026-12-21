@@ -204,7 +204,7 @@ const SCALE = {
   hr: ['padding-top', [0.9, 0.9, 0.9]], // a section's rule to its heading
   blk: ['margin-top', [1.4, 1.4, 1.4]], // between the blocks of a section
   fig: ['margin-top', [1.4, 1.4, 1.4]], // the figures to the chart
-  gap: ['padding-right', [0.5, 1.25, 1.25]], // between figures
+  gap: ['padding-right', [0.75, 0.75, 0.75]], // a figure's numeral to its label
   hc: ['width', [1.9, 3.6, 11]], // the module column
   foot: ['padding-bottom', [2.75, 2.75, 2.75]], // the content to the footer rule
 } as const;
@@ -229,7 +229,7 @@ const sz = (k: Key): string => decl(k, 0);
 const FOOT_GAP = 17;
 
 /** The two wider steps of the scale. From 481px the module column shows its
- *  heading, and from 760px the module names in full. From 1024px the masthead and footer join into one row each (w-r
+ *  heading, and from 760px the module names in full and the zone beside the range. From 1024px the masthead and footer join into one row each (w-r
  *  cells, w-ra aligned right, the footer's w-a table at its own width), and
  *  the footer's copyright and link take the hairline between them (w-p,
  *  w-h), with the dashboard's spacing for that layout. All as on the
@@ -432,32 +432,21 @@ const detailText = (f: Fig): string => f.d.map(([a, b]) => (a ? `${a} ${b}` : b)
 const detailHtml = (f: Fig): string =>
   f.d.map(([a, b]) => `${a ? `${esc(a)} ` : ''}<span class="x-w" style="white-space:nowrap">${esc(b)}</span>`).join('&nbsp;· ');
 
-/** Three figures in a row, no boxes: labels, numerals, details, each in its
- *  own table row so the numerals line up when a label wraps. The labels are
- *  column headers, so a screen reader names each numeral with its label. */
+/** A row per figure, as on the dashboard on a phone: the numeral, then its
+ *  label over its detail. A mail client that ignores media queries shows
+ *  the same rows, so they hold at every width. The labels are row headers,
+ *  so a screen reader names each numeral with its label. */
 function figuresHtml(figs: Fig[]): string {
-  const gap = (i: number): string => (i < figs.length - 1 ? 't-gap' : '');
-  const pad = (i: number): string => (i < figs.length - 1 ? `;${sz('gap')}` : '');
-  const head = figs
-    .map(
-      (f, i) =>
-        `<th scope="col" width="33%" align="left" valign="bottom"${cl('t-fk', gap(i))} style="padding:0;${sz('fk')};font-weight:400${pad(i)}">${esc(f.k)}</th>`,
-    )
-    .join('');
-  const row = (cell: (f: Fig) => string, cls: string, style: string): string =>
-    `<tr>${figs.map((f, i) => `<td valign="top"${cl(cls, gap(i))} style="${style}${pad(i)}">${cell(f)}</td>`).join('')}</tr>`;
-  return [
-    `<table ${GRID} class="soft t-l t-blk" style="${LABEL};${sz('blk')}">`,
-    `<tr>${head}</tr>`,
-    row(
-      (f) =>
-        `<span class="ink t-fn" style="font-family:${FIG_SERIF};${sz('fn')};line-height:1.15;font-weight:600;font-variant-numeric:lining-nums tabular-nums;color:${LIGHT.ink}">${fmt(f.n)}</span>`,
-      '',
-      'padding:3px 0 2px',
-    ),
-    row(detailHtml, 't-fd', `padding:0;${sz('fd')}`),
-    '</table>',
-  ].join('\n');
+  const row = (f: Fig, i: number): string => {
+    const detail = detailHtml(f);
+    const end = i < figs.length - 1 ? 13 : 0; // between figures
+    const numeral =
+      `<td${detail ? ' rowspan="2"' : ''} width="1%" valign="baseline" class="t-gap" style="padding:0;${sz('gap')};vertical-align:baseline;white-space:nowrap">` +
+      `<span class="ink t-fn" style="font-family:${FIG_SERIF};${sz('fn')};line-height:1.15;font-weight:600;font-variant-numeric:lining-nums tabular-nums;color:${LIGHT.ink}">${fmt(f.n)}</span></td>`;
+    const name = `<th scope="row" align="left" valign="baseline" class="t-fk" style="padding:0 0 ${detail ? 0 : end}px;${sz('fk')};font-weight:400;vertical-align:baseline">${esc(f.k)}</th>`;
+    return `<tr>${numeral}${name}</tr>${detail ? `\n<tr><td valign="top" class="t-fd" style="padding:0 0 ${end}px;${sz('fd')}">${detail}</td></tr>` : ''}`;
+  };
+  return [`<table ${GRID} class="soft t-l t-blk" style="${LABEL};${sz('blk')}">`, ...figs.map(row), '</table>'].join('\n');
 }
 
 /** Each half of the plot in px. The plot runs 2 * HALF + 1 px from the
@@ -891,10 +880,10 @@ function buildWeekly(d: Dashboard, site: string, dashboard: string, now: Date, f
     `<h1 class="ink t-h1 t-top" style="margin:0;${sz('top')};${H1}">Stats</h1>`,
     label(esc(asOf), '7px 0 0'),
     // the zone links open the dashboard in that zone, where the dashboard
-    // switches its own
+    // switches its own; below 760px they take a line under the range
     label(
-      `<span class="ink" style="color:${LIGHT.ink}">${esc(range)}</span> · Days in ` +
-        `<a class="ink" href="${esc(`${dashboard}/?r=7&tz=local`)}" style="margin-left:0.5em;color:${LIGHT.ink};text-decoration:underline;white-space:nowrap">${esc(
+      `<span class="ink" style="color:${LIGHT.ink}">${esc(range)}</span><span class="w-l" style="display:none;mso-hide:all"> · </span><br class="w-s">Days in ` +
+        `<a class="ink" href="${esc(`${dashboard}/?r=7&tz=local`)}" style="color:${LIGHT.ink};text-decoration:underline;white-space:nowrap">${esc(
           d.zoneLabel,
         )}</a> ` +
         `<a class="soft" href="${esc(`${dashboard}/?r=7&tz=utc`)}" style="margin-left:0.5em;color:${LIGHT.soft};text-decoration:none">UTC</a>`,

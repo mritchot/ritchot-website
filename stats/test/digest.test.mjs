@@ -198,10 +198,12 @@ test('weeklyMail HTML carries the figures of the text part, all but the per-day 
   // the zone links open the dashboard in local time or UTC, as its own do
   assert.match(
     html,
-    />7 days, Sep 3 to Sep 9<\/span> · Days in <a class="ink" href="https:\/\/stats\.ritchot\.me\/\?r=7&amp;tz=local"[^>]*text-decoration:underline[^>]*>Singapore \(UTC\+08:00\)<\/a> <a class="soft" href="https:\/\/stats\.ritchot\.me\/\?r=7&amp;tz=utc"[^>]*>UTC<\/a>/,
+    />7 days, Sep 3 to Sep 9<\/span><span class="w-l" style="display:none;mso-hide:all"> · <\/span><br class="w-s">Days in <a class="ink" href="https:\/\/stats\.ritchot\.me\/\?r=7&amp;tz=local"[^>]*text-decoration:underline[^>]*>Singapore \(UTC\+08:00\)<\/a> <a class="soft" href="https:\/\/stats\.ritchot\.me\/\?r=7&amp;tz=utc"[^>]*>UTC<\/a>/,
   );
-  // the labels head their columns, so a screen reader names each numeral
-  assert.match(html, /<th scope="col"[^>]*>Total visitors<\/th><th scope="col"[^>]*>Read past the homepage<\/th><th scope="col"[^>]*>Views<\/th><\/tr>\n<tr>(?:<td[^>]*><span[^>]*>(?:90|56|120)<\/span><\/td>){3}/);
+  // the labels head their rows, so a screen reader names each numeral
+  for (const [n, name] of [[90, 'Total visitors'], [56, 'Read past the homepage'], [120, 'Views']]) {
+    assert.match(html, new RegExp(`<tr><td rowspan="2"[^>]*><span[^>]*>${n}</span></td><th scope="row"[^>]*>${name}</th></tr>\\n<tr><td[^>]* class="t-fd"`), name);
+  }
   // the dashboard folds its per-day tables; the HTML leaves them to the text part
   assert.doesNotMatch(html, />Day<\/th>|>Per day</);
   const words = html.replace(/<[^>]+>/g, '').replaceAll('&nbsp;', ' ');
