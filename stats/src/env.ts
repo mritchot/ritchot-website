@@ -1,6 +1,5 @@
 export interface Env {
   STATS: D1Database;
-  ASSETS: Fetcher;
   EMAIL: SendEmail;
   SITE_HOST: string;
   /** IANA zone for the local view and the digests, e.g. Asia/Singapore. */

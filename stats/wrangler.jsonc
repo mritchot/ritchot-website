@@ -12,7 +12,7 @@
   "observability": { "enabled": true, "logs": { "invocation_logs": false } },
   // Fonts, theme.js, favicon, touch icon, and the site's CSS are copied from the
   // site by `npm run assets`; the Worker answers every path the assets do not.
-  "assets": { "directory": "./public", "binding": "ASSETS" },
+  "assets": { "directory": "./public" },
   "compatibility_date": "2026-07-08",
   // The only entry is the custom domain, which sits behind Cloudflare Access.
   "workers_dev": false,
