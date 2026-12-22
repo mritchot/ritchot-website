@@ -2,11 +2,14 @@ import { detectSpikes, spikeMail, weeklyMail } from './digest.ts';
 import { sendMail } from './email.ts';
 import type { Env } from './env.ts';
 import { deleteOldViews, loadDashboard, loadHour, markAlerted, markCrawlers } from './queries.ts';
-import { addDays, dayInZone, hhmmInZone, zoneLabel, zoneOffsetSec } from './util.ts';
+import { addDays, dayInZone, dayStartTs, hhmmInZone, utcDay, zoneLabel, zoneOffsetSec } from './util.ts';
 
 // Matched against the trigger string, so it must equal wrangler.jsonc exactly.
 export const WEEKLY = '0 0 * * THU';
 export const HOURLY = '5 * * * *';
+
+/** The most spike mails one UTC day sends. */
+const SPIKE_MAILS = 5;
 
 export async function runCron(cron: string, env: Env, now: Date): Promise<void> {
   const offset = zoneOffsetSec(env.LOCAL_TZ, now);
@@ -42,6 +45,15 @@ export async function runCron(cron: string, env: Env, now: Date): Promise<void> 
       cooldownSec: 24 * 3600,
     });
     if (!spikes.length) return;
+    // The pages of one mail share its time in the alerts table, and the
+    // cooldown keeps a page out of a second mail that day, so the distinct
+    // times since midnight UTC count the mails sent.
+    const midnight = dayStartTs(utcDay(now), 0);
+    const sent = new Set([...lastAlerts.values()].filter((ts) => ts >= midnight)).size;
+    if (sent >= SPIKE_MAILS) {
+      console.warn(`stats: ${sent} spike mails sent today (UTC); pages not mailed: ${spikes.length}`);
+      return;
+    }
     const hourStart = new Date(start * 1000);
     const mail = spikeMail(
       spikes,

@@ -88,6 +88,27 @@ test('the hourly run alerts a path once, and a failed send leaves it for the nex
   assert.equal(env.mails.length, 1);
 });
 
+test('the hourly run sends at most five spike mails a UTC day', async (t) => {
+  const warn = t.mock.method(console, 'warn', () => {});
+  const hour = (h, m = 0) => new Date(Date.UTC(2026, 11, 14, h, m)).toISOString();
+  // two pages spike in each hour, and never the same two again
+  const env = worker(Array.from({ length: 27 }, (_, h) => [spike(`/a${h}/`, hour(h)), spike(`/b${h}/`, hour(h))]).flat(2));
+  const sent = [];
+  for (let h = 1; h <= 27; h += 1) {
+    const before = env.mails.length;
+    await run(t, HOURLY, env, hour(h, 5));
+    if (env.mails.length > before) sent.push(hour(h, 5).slice(0, 16));
+  }
+  assert.deepEqual(sent, [
+    ...['01', '02', '03', '04', '05'].map((h) => `2026-12-14T${h}:05`),
+    ...['00', '01', '02', '03'].map((h) => `2026-12-15T${h}:05`),
+  ]);
+  // a page past the limit has had no alert, so it keeps none on record
+  assert.equal(alerts(env).length, 18);
+  assert.equal(warn.mock.callCount(), 18);
+  assert.deepEqual(warn.mock.calls[0].arguments, ['stats: 5 spike mails sent today (UTC); pages not mailed: 2']);
+});
+
 test('the hourly run marks a burst from the last hour of the UTC day before', async (t) => {
   const env = worker(['/', '/about/', '/writing/'].map((path, i) => ({ at: `2026-12-14T23:50:0${i}Z`, path })));
   await run(t, HOURLY, env, '2026-12-15T00:05:00Z');
