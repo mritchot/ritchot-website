@@ -162,7 +162,7 @@ async function servesHtml(assets: Fetcher, url: URL): Promise<boolean> {
 
 function record(request: Request, response: Response, env: Env): Promise<void> | null {
   if (!env.STATS || !env.VISITOR_SALT || isOwnVisit(request.headers.get('cookie'))) return null;
-  if (request.method !== 'GET' || response.status !== 200) return null;
+  if (request.method !== 'GET') return null;
   const url = new URL(request.url);
   const host = env.SITE_HOST ?? 'ritchot.me';
   // Preview deployments on workers.dev must not write production rows.
@@ -170,6 +170,9 @@ function record(request: Request, response: Response, env: Env): Promise<void> |
   const kind = isCoursePath(url.pathname) ? classifyCourse(url.pathname) : classify(url.pathname);
   // Page views are counted by /hit, never from the HTML request.
   if (!kind) return null;
+  // A 304 to a document means the reader opened the browser's own copy, so it
+  // counts like a 200. A 304 to a feed is a poll that found nothing new.
+  if (response.status !== 200 && !(kind === 'doc' && response.status === 304)) return null;
   const ua = request.headers.get('user-agent');
   const cf = request.cf as { country?: unknown; asOrganization?: unknown } | undefined;
   const now = new Date();

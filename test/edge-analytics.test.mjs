@@ -481,6 +481,18 @@ test('a feed read and a download ask the per-reader limit; over it they are serv
   assert.equal((await worker.fetch(get('/resume.pdf'), stuck.env, { waitUntil() {} })).status, 200);
 });
 
+test('a document opened from the browser\'s own copy counts; a feed poll that found nothing new does not', async () => {
+  const reply = (status) => ({ fetch: async () => new Response(null, { status }) });
+  const c = collector([], { ASSETS: reply(304), COURSE: reply(304) });
+  for (const path of ['/resume.pdf', '/courses/ai-literacy/reference/r1.pdf', '/feed.xml', '/about/']) {
+    assert.equal((await c.send(get(path, { 'if-none-match': '"a"' }))).status, 304, path);
+  }
+  assert.deepEqual(c.stored(), ['/resume.pdf', '/courses/ai-literacy/reference/r1.pdf']);
+  const missing = collector([]);
+  for (const path of ['/docs/gone.pdf', '/feed.xml']) assert.equal((await missing.send(get(path))).status, 404, path);
+  assert.deepEqual(missing.stored(), []);
+});
+
 test('views table: a page and a document count once per visitor, path, and UTC day, a feed read every time', async (t) => {
   t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-21T10:00:00Z') });
   const db = new DatabaseSync(':memory:');
