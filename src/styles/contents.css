@@ -234,9 +234,14 @@
     scrollbar-width: thin;
   }
 
+  /* two rules, never one selector list: a browser that does not know
+     :popover-open would drop the whole list and show the inline contents */
   .toc-inline,
   .toc-bar,
-  .toc-sheet,
+  .toc-sheet {
+    display: none;
+  }
+
   .toc-sheet:popover-open {
     display: none;
   }
@@ -250,7 +255,10 @@
   .rail,
   .toc-inline,
   .toc-bar,
-  .toc-sheet,
+  .toc-sheet {
+    display: none;
+  }
+
   .toc-sheet:popover-open {
     display: none;
   }
