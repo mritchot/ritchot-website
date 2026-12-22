@@ -270,6 +270,7 @@ test('normalizePath caps at 512 characters; utcDay is the UTC calendar day', () 
 });
 
 const SITE = 'https://ritchot.me';
+const PREVIEW = 'https://ritchot-website.example.workers.dev';
 /** What a browser sends when a reader opens a page or a document. */
 const READER = { 'user-agent': FIREFOX, 'accept-language': 'en', 'sec-fetch-dest': 'document' };
 
@@ -314,16 +315,60 @@ function collector(pages = ['/about/'], extra = {}, handler = worker) {
   return { env, send, fetched, inserts, stored: () => inserts.map((args) => args[3]) };
 }
 
-function beacon(path, headers = {}, body = new URLSearchParams({ p: path, r: '' })) {
-  return new Request(`${SITE}/hit`, {
+function beacon(path, headers = {}, body = new URLSearchParams({ p: path, r: '' }), site = SITE) {
+  return new Request(`${site}/hit`, {
     method: 'POST',
-    headers: { 'user-agent': FIREFOX, 'sec-fetch-site': 'same-origin', origin: SITE, ...headers },
+    headers: { 'user-agent': FIREFOX, 'sec-fetch-site': 'same-origin', origin: site, ...headers },
     body,
     duplex: 'half',
   });
 }
 
-const get = (path, headers = {}) => new Request(`${SITE}${path}`, { headers: { ...READER, ...headers } });
+const get = (path, headers = {}, site = SITE) => new Request(`${site}${path}`, { headers: { ...READER, ...headers } });
+
+/** The request as it arrives from a network, which only Cloudflare names. */
+const from = (asOrganization, req) => Object.defineProperty(req, 'cf', { value: { asOrganization } });
+
+test('/hit: a report from elsewhere, a bot, a hosting network, or an old Chrome is not counted', async () => {
+  const c = collector();
+  for (const [name, report] of [
+    ['cross-site', beacon('/about/', { 'sec-fetch-site': 'cross-site' })],
+    ['Firefox without Sec-Fetch-Site', beacon('/about/', { 'sec-fetch-site': '' })],
+    ['foreign Origin', beacon('/about/', { origin: 'https://evil.example' })],
+    ['preview host', beacon('/about/', {}, undefined, PREVIEW)],
+    ['bot', beacon('/about/', { 'user-agent': 'curl/8.7.1 (scripted check)' })],
+    ['hosting network', from('Amazon Technologies Inc.', beacon('/about/'))],
+    ['old Chrome', beacon('/about/', { 'user-agent': CHROME })],
+  ]) {
+    assert.equal((await c.send(report)).status, 204, name);
+    assert.deepEqual(c.stored(), [], name);
+  }
+  // a reader's report, from Safari before 16.4 and from a current Chrome
+  await c.send(beacon('/about/', { 'user-agent': SAFARI, 'sec-fetch-site': '' }));
+  await c.send(from('M1 Ltd', beacon('/about/', { 'user-agent': CHROME.replace('/140.', '/999.') })));
+  assert.deepEqual(c.stored(), ['/about/', '/about/']);
+});
+
+test('a feed or a document is not counted on a preview host or a prefetch, nor a document for a bot, a script, a hosting network, or an old Chrome', async () => {
+  const c = collector(['/feed.xml', '/resume.pdf']);
+  for (const [name, req] of [
+    ['feed, preview host', get('/feed.xml', {}, PREVIEW)],
+    ['feed, prefetch', get('/feed.xml', { 'sec-purpose': 'prefetch' })],
+    ['document, preview host', get('/resume.pdf', {}, PREVIEW)],
+    ['document, prefetch', get('/resume.pdf', { 'sec-purpose': 'prefetch' })],
+    ['document, bot', get('/resume.pdf', { 'user-agent': 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)' })],
+    ['document, not opened as a page', get('/resume.pdf', { 'sec-fetch-dest': 'empty' })],
+    ['document, hosting network', from('Amazon Technologies Inc.', get('/resume.pdf'))],
+    ['document, old Chrome', get('/resume.pdf', { 'user-agent': CHROME })],
+  ]) {
+    assert.equal((await c.send(req)).status, 200, name);
+    assert.deepEqual(c.stored(), [], name);
+  }
+  // a feed reader is counted as it comes, from a hosting network too
+  await c.send(from('Amazon Technologies Inc.', get('/feed.xml', { 'user-agent': 'Feedbin feed-id:1 - 2 subscribers', 'sec-fetch-dest': '' })));
+  await c.send(from('M1 Ltd', get('/resume.pdf')));
+  assert.deepEqual(c.stored(), ['/feed.xml', '/resume.pdf']);
+});
 
 test('/hit: a site path counts only when it is its own resolution on the site origin', async () => {
   const c = collector();
