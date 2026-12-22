@@ -20,3 +20,11 @@ test('footnote markers and definitions do not count as words', () => {
   const without = 'a body sentence\n\n' + 'note '.repeat(230);
   assert.equal(readingTime(withMarkers), readingTime(without));
 });
+
+test('link and image addresses do not count as words, the link text does', () => {
+  const addresses = ['https://example.com/how-to-do-x', '<a-b c-d>', 'https://example.com/a_(b)-c "A title"'];
+  for (const address of addresses) {
+    assert.equal(readingTime(`[word](${address}) `.repeat(460)), 2, address);
+  }
+  assert.equal(readingTime('![word](/images/writing/a-b.png) '.repeat(460)), 2);
+});

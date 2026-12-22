@@ -7,6 +7,7 @@ function wordCount(markdown: string): number {
     .replace(/```[\s\S]*?```/g, ' ') // fenced code blocks
     .replace(/`[^`]*`/g, ' ') // inline code
     .replace(/\[\^[^\]]*\]:?/g, ' ') // footnote markers and definitions
+    .replace(/\]\((?:[^()]|\([^()]*\))*\)/g, ' ') // link and image addresses, with any title
     .replace(/[#>*_[\]()!|-]/g, ' ');
   return text.split(/\s+/).filter(Boolean).length;
 }
