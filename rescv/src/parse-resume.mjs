@@ -39,6 +39,23 @@ const strip = (s) => s.replace(/^\*\*|\*\*$/g, '').trim();
 /** Splits a pipe-delimited meta line, ignoring pipes inside link targets. */
 const fields = (s) => s.split(/\|(?![^(]*\))/).map((p) => p.trim());
 
+/** The line under each entry's heading. */
+const META = { experience: '**Org** | Period | Location', education: '**School** | Location | Year' };
+
+/** The three fields of a meta line. A fourth would vanish from the PDF, and a
+ *  missing one would leave a bare separator there. A closing pipe adds none. */
+function metaFields(t, section, name) {
+  const parts = fields(t.text.replace(/\|\s*$/, ''));
+  if (parts.length !== 3 || parts.includes('')) {
+    throw new Error(
+      `malformed meta line in the "${name}" ${section} entry — it takes three fields, ` +
+        `${META[section]}, with text in each. A fourth would be dropped from the PDF silently.` +
+        `\n  ${t.text}`,
+    );
+  }
+  return parts;
+}
+
 /** Where a block sits and what that place carries, for the refusal below. */
 const PLACES = {
   header: 'the header, which carries the # Name heading and the contact line',
@@ -212,8 +229,8 @@ export function parseResume(md) {
           );
         }
         metaSeen.add(entry);
-        const [org, period, location] = fields(t.text);
-        Object.assign(entry, { org: inline(strip(org ?? '')), period: period ?? '', location: location ?? '' });
+        const [org, period, location] = metaFields(t, section, entry.title);
+        Object.assign(entry, { org: inline(strip(org)), period, location });
       } else if (section === 'education' && entry) {
         if (metaSeen.has(entry)) {
           throw new Error(
@@ -222,8 +239,8 @@ export function parseResume(md) {
           );
         }
         metaSeen.add(entry);
-        const [school, location, year] = fields(t.text);
-        Object.assign(entry, { school: inline(strip(school ?? '')), location: location ?? '', year: year ?? '' });
+        const [school, location, year] = metaFields(t, section, entry.degree);
+        Object.assign(entry, { school: inline(strip(school)), location, year });
       } else if (section === 'certifications') {
         group = { group: inline(strip(t.text)), items: [] };
         doc.certifications.push(group);
@@ -255,6 +272,17 @@ export function parseResume(md) {
     }
 
     throw unsupported(t, section);
+  }
+
+  // an entry with no meta line would print the line's separators alone
+  for (const kind of ['experience', 'education']) {
+    const bare = doc[kind].find((e) => !metaSeen.has(e));
+    if (bare) {
+      throw new Error(
+        `no meta line in the "${bare.title ?? bare.degree}" ${kind} entry — one ${META[kind]} ` +
+          `line follows the heading.`,
+      );
+    }
   }
 
   return doc;

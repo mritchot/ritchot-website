@@ -130,6 +130,34 @@ throws(
   /unsupported paragraph block in the header/,
 );
 
+const entryDoc = (section, meta) => `${head}\n## ${section}\n\n### Name\n\n${meta}\n\n- a bullet\n`;
+for (const meta of ['**Org** | 2020 – 2022 | City | Part-time', '**Org** | 2020', '**Org** | 2020 |', '**Org** | | City', '**Org**']) {
+  throws(
+    `resume: Experience meta line ${JSON.stringify(meta)} refused`,
+    () => parseResume(entryDoc('Experience', meta)),
+    /^malformed meta line in the "Name" experience entry .* three fields, \*\*Org\*\* \| Period \| Location,/,
+  );
+}
+check(
+  'resume: a closing pipe on a meta line adds no field',
+  parseResume(entryDoc('Experience', '**Org** | 2020 | City |')).experience[0].location === 'City',
+);
+throws(
+  'resume: a fourth field on an Education meta line refused',
+  () => parseResume(entryDoc('Education', '**School** | City | 2020 | Honors')),
+  /^malformed meta line in the "Name" education entry .* three fields, \*\*School\*\* \| Location \| Year,/,
+);
+throws(
+  'resume: an Experience entry with no meta line refused',
+  () => parseResume(entryDoc('Experience', '')),
+  /^no meta line in the "Name" experience entry .* one \*\*Org\*\* \| Period \| Location line/,
+);
+throws(
+  'resume: an Education entry with no meta line refused, also ahead of a complete one',
+  () => parseResume(`${head}\n## Education\n\n### Name\n\n### Other\n\n**School** | City | 2020\n`),
+  /^no meta line in the "Name" education entry .* one \*\*School\*\* \| Location \| Year line/,
+);
+
 const featuredLinks = (line) => parseResume(`${head}\n## Featured Project — P\n\n- a bullet\n\n${line}\n`).featured.links;
 throws(
   'resume: Featured Project prose beside a link refused',
