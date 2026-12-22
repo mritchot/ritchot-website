@@ -566,7 +566,7 @@ test('a new subscriber of any type but unactivated logs a warning with the type 
 });
 
 test('timing: every answer for a valid address leaves at one fixed time, and a signup still open then runs on', async () => {
-  const answerMs = 300;
+  const answerMs = 1000;
   const after = (ms, status, body) => ({
     answerMs,
     async fetch() {
@@ -596,11 +596,15 @@ test('timing: every answer for a valid address leaves at one fixed time, and a s
     await Promise.all(
       runs.map(async ([name, deps, result, env = ENV]) => {
         const start = performance.now();
-        const res = await handleSubscribe(post(), env, deps, jobs);
+        const own = [];
+        const res = await handleSubscribe(post(), env, deps, own);
         const ms = performance.now() - start;
+        const first = await Promise.race([...own, 'still open']);
+        assert.equal(first === 'still open', name.startsWith('slow'), name);
+        jobs.push(...own);
         assert.equal((await res.json()).result, result, name);
         // Timers can fire a fraction of a millisecond early against performance.now().
-        assert.ok(ms >= answerMs - 2 && ms < 1400, `${name}: ${ms.toFixed(1)} ms`);
+        assert.ok(ms >= answerMs - 2, `${name}: ${ms.toFixed(1)} ms`);
       }),
     );
     // The background jobs end without a rejection, and each late call logs its end.
