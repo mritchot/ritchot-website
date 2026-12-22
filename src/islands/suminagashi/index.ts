@@ -381,7 +381,7 @@ export function mountSuminagashi(host: HTMLElement): void {
   let frameEma = 16;
   let degraded = 0;
   let ready = false;
-  let pointer: { x: number; y: number; t: number } | null = null;
+  let pointer: { id: number; x: number; y: number; t: number } | null = null;
   let nextPourAt = 0;
 
   interface ActivePour {
@@ -687,8 +687,9 @@ export function mountSuminagashi(host: HTMLElement): void {
       const x = (e.clientX - rect.left) / rect.width;
       const y = 1 - (e.clientY - rect.top) / rect.height;
       const now = performance.now();
-      if (pointer && now - pointer.t > 400) {
+      if (pointer && (now - pointer.t > 400 || e.pointerId !== pointer.id)) {
         strokeInk = pickInk(); // a new stroke draws the next pigment from the bag
+        pointer = null; // and is measured from its own first position
       }
       if (pointer) {
         const dx = x - pointer.x;
@@ -701,11 +702,16 @@ export function mountSuminagashi(host: HTMLElement): void {
           nextPourAt = Math.max(nextPourAt, now + 2600);
         }
       }
-      pointer = { x, y, t: now };
+      pointer = { id: e.pointerId, x, y, t: now };
       wake();
     },
     { passive: true },
   );
+  // leaving the hero, or lifting the finger, ends a stroke however soon the
+  // next one starts
+  host.addEventListener('pointerleave', () => {
+    if (pointer) pointer.t = -Infinity;
+  });
 
   // --- dye reset: degenerate-fit fallback for refreshPalette's retint ---
   function clearDye(): void {
