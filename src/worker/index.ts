@@ -176,8 +176,10 @@ function record(request: Request, response: Response, env: Env): Promise<void> |
   // Page views are counted by /hit, never from the HTML request.
   if (!kind) return null;
   // A 304 to a document means the reader opened the browser's own copy, so it
-  // counts like a 200. A 304 to a feed is a poll that found nothing new.
-  if (response.status !== 200 && !(kind === 'doc' && response.status === 304)) return null;
+  // counts like a 200. As HTML it stands for the not-found page, which has a
+  // tag of its own. A 304 to a feed is a poll that found nothing new.
+  const isHtml = /^text\/html\b/i.test(response.headers.get('content-type') ?? '');
+  if (response.status !== 200 && !(kind === 'doc' && response.status === 304 && !isHtml)) return null;
   const ua = request.headers.get('user-agent');
   const cf = request.cf as { country?: unknown; asOrganization?: unknown } | undefined;
   const now = new Date();

@@ -563,6 +563,13 @@ test('a document opened from the browser\'s own copy counts; a feed poll that fo
   const missing = collector([]);
   for (const path of ['/docs/gone.pdf', '/feed.xml']) assert.equal((await missing.send(get(path))).status, 404, path);
   assert.deepEqual(missing.stored(), []);
+  // sent again with the not-found page's own tag, a missing document answers 304 as HTML
+  const html = { fetch: async () => new Response(null, { status: 304, headers: { 'content-type': 'text/html' } }) };
+  const again = collector([], { ASSETS: html, COURSE: html });
+  for (const path of ['/docs/gone.pdf', '/courses/ai-literacy/gone.pdf']) {
+    assert.equal((await again.send(get(path, { 'if-none-match': '"a"' }))).status, 304, path);
+  }
+  assert.deepEqual(again.stored(), []);
 });
 
 test('views table: a page and a document count once per visitor, path, and UTC day, a feed read every time', async (t) => {
