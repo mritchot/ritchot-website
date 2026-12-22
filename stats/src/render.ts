@@ -33,7 +33,7 @@ export const asOfLine = (now: Date, offsetSec: number): string =>
  *  paragraph each. */
 export const countingNotes = (d: Pick<Dashboard, 'unit' | 'offsetSec'>): string[] => [
   'A view counts once per visitor, page, and day, after the reader scrolls, taps, types, or moves the pointer. ' +
-    'A download counts when the same visitor viewed a page that day.',
+    'A download counts once per visitor, document, and day, when the same visitor viewed a page that day.',
   ...(d.unit === 'hour'
     ? []
     : [
