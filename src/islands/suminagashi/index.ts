@@ -759,7 +759,15 @@ export function mountSuminagashi(host: HTMLElement): void {
         gl!.uniformMatrix3fv(U(P.retint, 'u_m'), false, m);
         draw(dye1);
         swapD();
+        // a pour still running goes on in the ink it has just been retinted to
+        for (const p of activePours) {
+          const [a, b, c] = p.vec;
+          const at = (ch: number): number =>
+            Math.max(0, m[ch]! * a + m[ch + 3]! * b + m[ch + 6]! * c);
+          p.vec = [at(0), at(1), at(2)];
+        }
       } else {
+        activePours.length = 0;
         clearDye();
       }
       compositeNow();
