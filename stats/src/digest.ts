@@ -1,5 +1,4 @@
-import { BURST_SEC } from './queries.ts';
-import { CAPPED, niceMax, PAGES_SHOWN, sitePath, VISITORS_SHOWN } from './render.ts';
+import { asOfLine, CAPPED, countingNotes, heatStep, niceMax, PAGES_SHOWN, plural, sitePath, TOP, VISITORS_SHOWN } from './render.ts';
 import { allDocs, COURSE_NAME, COURSE_PREFIX, pageLabel, pagesRead, readersFirst } from './sections.ts';
 import type {
   Dashboard,
@@ -52,10 +51,6 @@ export function detectSpikes(
     .sort((a, b) => b.views - a.views);
 }
 
-/** Rows in each ranked table, as on the dashboard before its disclosure,
- *  and pages in a spike mail. */
-const TOP = 10;
-
 /** Gmail clips a message whose HTML passes 102 KB and hides the rest behind
  *  a link. Past this many bytes, weeklyMail takes the next step of FITS
  *  until the HTML fits: fewer visitor-days, then fewer rows in each table,
@@ -91,8 +86,6 @@ const FITS: readonly Fit[] = [
   { top: 5, shown: 5, cut: NAME_CUT, links: false },
   { top: 1, shown: 1, cut: NAME_CUT, links: false },
 ];
-
-const plural = (n: number, one: string, many = `${one}s`): string => `${fmt(n)} ${n === 1 ? one : many}`;
 
 /** A name cut to `n` code points, the last an ellipsis, when it is longer.
  *  The cut never splits a surrogate pair, but it can split a character
@@ -617,10 +610,6 @@ function notesHtml(items: readonly NoteItem[]): string {
  *  light shade is its bgcolor, which the dark classes override. */
 function heatHtml(modules: ModuleRow[]): string {
   const cols = Math.max(...modules.map((m) => m.cells.length));
-  const step = (v: number, base: number): number => {
-    const s = v / base;
-    return s >= 0.75 ? 4 : s >= 0.5 ? 3 : s >= 0.25 ? 2 : 1;
-  };
   const box = `border:${RULE}`;
   const nums = Array.from(
     { length: cols },
@@ -628,13 +617,11 @@ function heatHtml(modules: ModuleRow[]): string {
   ).join('');
   const body = modules
     .map((m) => {
-      // a module nobody started at section 1 shades by its largest cell
-      const base = m.cells[0] || Math.max(1, ...m.cells);
       const cells = Array.from({ length: cols }, (_, i) => {
         const v = m.cells[i];
         if (v === undefined) return '<td></td>';
         if (!v) return `<td class="soft" style="${box};color:${LIGHT.soft}">0</td>`;
-        const h = step(v, base);
+        const h = heatStep(v, m.cells);
         return `<td class="h${h}" bgcolor="${HEAT.light[h - 1]}" style="${box}">${fmt(v)}</td>`;
       }).join('');
       return (
@@ -748,7 +735,7 @@ function buildWeekly(d: Dashboard, site: string, dashboard: string, now: Date, f
   const last = until ? addDays(until, -1) : '';
   const span = `${shortDate(since)} to ${shortDate(last)}`;
   const range = `7 days, ${span}`;
-  const asOf = `As of ${shortDate(dayInZone(now, d.offsetSec))}, ${hhmmInZone(now, d.offsetSec)}`;
+  const asOf = asOfLine(now, d.offsetSec);
   const t = d.total;
   const figs = (s: { page: Totals; doc: Totals; prev: Totals | null; allTime: { firstDay: string | null } }): SectionFigures =>
     sectionFigures(s.page, s.doc, s.prev, s.allTime.firstDay, since, until);
@@ -782,17 +769,7 @@ function buildWeekly(d: Dashboard, site: string, dashboard: string, now: Date, f
     ['Counting since', [course.allTime.firstDay ? shortDate(course.allTime.firstDay) : 'No views yet']],
     ['Also read the main website that day', [`${fmt(d.both)} of ${plural(course.page.uniques, 'visitor-day')}`]],
   ];
-  // the dashboard's notes for a range of more than one day, in its words
-  const counting = [
-    'A view counts once per visitor, page, and day, after the reader scrolls, taps, types, or moves the pointer. A download counts when the same visitor viewed a page that day.',
-    `Due to the way the stats implementation works, someone who reads on three days counts three times.${
-      d.offsetSec
-        ? ' In local time a visitor-day can fall on two local days and then counts on both, so the per-day figures can add up to more than the total.'
-        : ''
-    }`,
-    'A visitor-day is one browser on one UTC day.',
-    `A visitor-day with three page views within ${BURST_SEC} seconds is considered a crawler, and its views and downloads are left out.`,
-  ];
+  const counting = countingNotes(d);
 
   // --- text part ---
   const pad = (s: string, n: number): string => s.padStart(n);

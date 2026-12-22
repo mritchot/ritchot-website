@@ -25,8 +25,30 @@ const EMPTY = '<p class="empty">Nothing in this range.</p>';
  *  trail cap. */
 export const CAPPED = `Figures count only the newest ${fmt(TRAIL_LIMIT)} views and downloads in this period.`;
 
-/** Rows in each ranked table before the rest fold into a disclosure. */
-const TOP = 10;
+/** When the figures were read, on the dashboard and in the digest. */
+export const asOfLine = (now: Date, offsetSec: number): string =>
+  `As of ${shortDate(dayInZone(now, offsetSec))}, ${hhmmInZone(now, offsetSec)}`;
+
+/** How visitors are counted, on the dashboard and in the digest, one
+ *  paragraph each. */
+export const countingNotes = (d: Pick<Dashboard, 'unit' | 'offsetSec'>): string[] => [
+  'A view counts once per visitor, page, and day, after the reader scrolls, taps, types, or moves the pointer. ' +
+    'A download counts when the same visitor viewed a page that day.',
+  ...(d.unit === 'hour'
+    ? []
+    : [
+        'Due to the way the stats implementation works, someone who reads on three days counts three times.' +
+          (d.offsetSec
+            ? ` In local time a visitor-day can fall on two local days and then counts on both, so the per-${d.unit} figures can add up to more than the total.`
+            : ''),
+      ]),
+  'A visitor-day is one browser on one UTC day.',
+  `A visitor-day with three page views within ${BURST_SEC} seconds is considered a crawler, and its views and downloads are left out.`,
+];
+
+/** Rows in each ranked table; the rest fold into a disclosure, or are
+ *  counted in a mail. Also the pages a spike mail lists. */
+export const TOP = 10;
 
 /** Visitor-days listed before the rest of the latest VISITOR_LIMIT fold. */
 export const VISITORS_SHOWN = 8;
@@ -206,7 +228,7 @@ function rankTable(head: string[], rows: Row[], o: TableOpts = {}): string {
   );
 }
 
-const plural = (n: number, one: string, many = `${one}s`): string => `${fmt(n)} ${n === 1 ? one : many}`;
+export const plural = (n: number, one: string, many = `${one}s`): string => `${fmt(n)} ${n === 1 ? one : many}`;
 
 type NoteItem = readonly [term: string, detail: string];
 
@@ -334,25 +356,27 @@ function partsTable(parts: PartRow[]): string {
   );
 }
 
+/** The shade of a module's cell, 0 to 4, by share of the module's first
+ *  section. A module nobody started at section 1 shades by its largest
+ *  cell. */
+export function heatStep(v: number, cells: number[]): number {
+  if (!v) return 0;
+  const s = v / (cells[0] || Math.max(1, ...cells));
+  return s >= 0.75 ? 4 : s >= 0.5 ? 3 : s >= 0.25 ? 2 : 1;
+}
+
 /** Visitor-days per module section, each row shaded by share of its first
  *  section, so the falloff inside every module shows. A real table: the
  *  figures are their own text equivalent. */
 function heatTable(modules: ModuleRow[]): string {
   if (!modules.some((m) => m.cells.some(Boolean))) return EMPTY;
   const cols = Math.max(...modules.map((m) => m.cells.length));
-  const shade = (n: number, base: number): string => {
-    if (!n) return 'h0';
-    const s = n / base;
-    return s >= 0.75 ? 'h4' : s >= 0.5 ? 'h3' : s >= 0.25 ? 'h2' : 'h1';
-  };
   const head = Array.from({ length: cols }, (_, i) => `<th scope="col" class="n">${i + 1}</th>`).join('');
   const body = modules
     .map((m) => {
-      // a module nobody started at section 1 shades by its largest cell
-      const base = m.cells[0] || Math.max(1, ...m.cells);
       const cells = Array.from({ length: cols }, (_, i) => {
         const v = m.cells[i];
-        return v === undefined ? '<td class="none"></td>' : `<td class="n ${shade(v, base)}">${fmt(v)}</td>`;
+        return v === undefined ? '<td class="none"></td>' : `<td class="n h${heatStep(v, m.cells)}">${fmt(v)}</td>`;
       }).join('');
       return (
         `<tr><th scope="row"><span class="mword">Module </span><span class="mabbr" aria-hidden="true">M</span>${m.module}` +
@@ -646,25 +670,15 @@ export function renderDashboard(
     disclosed(
       'How visitors are counted',
       block(
-        `<div class="counting">` +
-          `<p>A view counts once per visitor, page, and day, after the reader scrolls, taps, types, or moves the pointer. ` +
-          `A download counts when the same visitor viewed a page that day.</p>` +
-          (multiDay
-            ? `<p>Due to the way the stats implementation works, someone who reads on three days counts three times.` +
-              (d.offsetSec
-                ? ` In local time a visitor-day can fall on two local days and then counts on both, so the per-${d.unit} figures can add up to more than the total.`
-                : '') +
-              `</p>`
-            : '') +
-          `<p>A visitor-day is one browser on one UTC day.</p>` +
-          `<p>A visitor-day with three page views within ${BURST_SEC} seconds is considered a crawler, and its views and downloads are left out.</p>` +
-          `</div>`,
+        `<div class="counting">${countingNotes(d)
+          .map((p) => `<p>${esc(p)}</p>`)
+          .join('')}</div>`,
       ),
     ),
   );
 
   const now = new Date(nowSec * 1000);
-  const asOf = `As of ${shortDate(dayInZone(now, d.offsetSec))}, ${hhmmInZone(now, d.offsetSec)}`;
+  const asOf = asOfLine(now, d.offsetSec);
 
   return `<!doctype html>
 <html lang="en">

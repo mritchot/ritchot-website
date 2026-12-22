@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { barChart, niceMax, perDayTable, renderDashboard, visitorList } from '../src/render.ts';
+import { barChart, heatStep, niceMax, perDayTable, renderDashboard, visitorList } from '../src/render.ts';
 import { MODULES, PARTS } from '../src/sections.ts';
 
 const C = '/courses/ai-literacy/';
@@ -304,6 +304,12 @@ test('course: parts in course order in two groups, module heat table, readable r
   assert.match(html, /<a href="https:\/\/ritchot\.me\/courses\/ai-literacy\/#\/module\/3">Module 3 · Mechanism<\/a>/);
   // labels break after each slash
   assert.match(html, />needs-analysis\/<wbr>learner-persona\.pdf<\/a>/);
+});
+
+test('heatStep: a quarter of the first section to a shade, or of the largest cell when nobody started there', () => {
+  const steps = (cells) => cells.map((v) => heatStep(v, cells));
+  assert.deepEqual(steps([100, 120, 75, 74, 50, 49, 25, 24, 0]), [4, 4, 4, 3, 3, 2, 2, 1, 0]);
+  assert.deepEqual(steps([0, 8, 5]), [0, 4, 3]);
 });
 
 test('every stored field is escaped, in attribute context as well as text', () => {
