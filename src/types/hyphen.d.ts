@@ -1,4 +1,4 @@
-declare module 'hyphen/en-us' {
+declare module 'hyphen/en-us/index.js' {
   export interface HyphenationOptions {
     hyphenChar?: string;
     minWordLength?: number;

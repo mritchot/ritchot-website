@@ -8,8 +8,9 @@
  * marks on output.
  */
 import type { Element, Root, RootContent } from 'hast';
-// hyphen ships CommonJS; Vite's runner needs the default-import interop form.
-import hyphen from 'hyphen/en-us';
+// hyphen ships CommonJS; Vite's runner needs the default-import interop form,
+// and plain Node, which runs the tests, needs the file name.
+import hyphen from 'hyphen/en-us/index.js';
 
 const { hyphenateSync } = hyphen;
 
