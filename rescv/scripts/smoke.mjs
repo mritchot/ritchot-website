@@ -39,6 +39,15 @@ function throws(label, fn, re) {
   }
 }
 
+/** The last page, from 1, that carries a link to url, or 0. Chromium leaves a
+ *  sliver of a link it pushed to the next page, so the first page can be wrong. */
+const linkPage = (pdf, url) =>
+  1 +
+  pdf
+    .getPages()
+    .findLastIndex((page) => page.node.Annots()?.asArray().some((ref) => pdf.context.lookup(ref).toString().includes(url)));
+const loadPdf = async (name) => PDFDocument.load(await readFile(join(root, 'out', name)), { updateMetadata: false });
+
 // --- resume parsing ---------------------------------------------------------
 
 const resume = parseResume(await readFile(join(root, 'fixtures/resume-sample.md'), 'utf8'));
@@ -438,6 +447,29 @@ const r = await renderFitted({
 check('resume: within two pages', r.pages <= 2, `${r.pages}`);
 check('resume: fitted to a size in range', RESUME_SIZES.includes(r.size), `${r.size}pt`);
 check('resume: short fixture takes the full size', r.size === RESUME_SIZES[0], `${r.size}pt`);
+
+// a heading moves with the entry under it: 54 bullets leave room for the heading
+// alone at the foot of page one
+const tall = parseResume(
+  `${head}\n## Experience\n\n### Role\n\n**Org** | 2020 | City\n\n${'- a bullet\n'.repeat(54)}\n` +
+    `## Education\n\n### [Degree](https://example.org/degree)\n\n**School** | City | 2010\n\n${'- a note\n'.repeat(6)}`,
+);
+await renderFitted({
+  build: (rootSize) =>
+    renderResume(tall, { rootSize }).replace('Education</h2>', '<a href="https://example.org/heading">Education</a></h2>'),
+  sizes: [RESUME_SIZES[0]],
+  out: join(root, 'out/test-heading.pdf'),
+  maxPages: 2,
+  title: 'test',
+  page: PAGE.resume,
+});
+const tallPdf = await loadPdf('test-heading.pdf');
+const [headingPage, entryPage] = ['example.org/heading', 'example.org/degree'].map((url) => linkPage(tallPdf, url));
+check(
+  'resume: a section heading stays with its first entry',
+  headingPage === 2 && entryPage === 2,
+  `heading on page ${headingPage}, entry on page ${entryPage}`,
+);
 
 const l = await renderFitted({
   build: (rootSize) => renderLetter(letter, { rootSize }),
