@@ -3,12 +3,14 @@
  *  Buttondown's API, so the reader stays on the site. Buttondown still sends
  *  its confirmation email before the address receives anything. Every answer
  *  is JSON {"result": R}; on "fallback" the form (EmailSubscribe.astro) posts
- *  to Buttondown's own page instead. No answer says whether an address is
- *  already on the list, and every answer for a valid address leaves after the
- *  same time. The address is never logged, stored, or echoed.
+ *  to Buttondown's own page instead. An address already on the list gets the
+ *  answer of a signup that worked, or of a refused one while this copy of the
+ *  Worker knows that the daily cap is reached. Every answer for a valid
+ *  address leaves after the same time. The address is never logged, stored,
+ *  or echoed.
  *  Workers types appear only in type positions, so the file also runs under
  *  node:test with --experimental-strip-types. */
-import { readCapped } from './lib.ts';
+import { readCapped, utcDay } from './lib.ts';
 
 export type Result = 'ok' | 'invalid' | 'limited' | 'fallback';
 
@@ -55,9 +57,11 @@ const HEADERS = {
 };
 
 // Buttondown's codes for an address already on the list: active,
-// unactivated, unsubscribed, suppressed, or paying. They answer "ok",
-// exactly as a new address does, so the endpoint never tells anyone who is
-// subscribed. Buttondown sends no email in that case; an address that left
+// unactivated, unsubscribed, suppressed, or paying. They answer "ok", as a
+// signup that worked does, or "fallback" while this copy of the Worker knows
+// that the daily cap is reached, as a refused one does. A new address refused
+// for another reason, or one that takes too long, still answers "fallback"
+// beside their "ok". Buttondown sends these addresses no email; one that left
 // the list rejoins through Buttondown's own page.
 const ALREADY = new Set([
   'email_already_exists',
@@ -73,6 +77,11 @@ const INVALID = new Set(['email_invalid', 'email_empty']);
 // Any other 400 without a code falls back.
 const COLLISION = /\balready\s+(?:exists|subscribed|a\s+subscriber|on\s+(?:the|your)\s+list)\b/i;
 const DAILY_CAP = /\bimports?\b/i;
+/** The UTC day of the last refusal for the daily cap, or '' after a creation.
+ *  The cap counts as reached for the rest of that day. Each running copy of
+ *  the Worker learns it from the answers that it gets. */
+let cappedDay = '';
+const capped = (): boolean => cappedDay === utcDay(new Date());
 // Buttondown's subscriber types are lower-case words joined by underscores.
 // An address cannot match, so the type warning never carries one.
 const TYPE_NAME = /^[a-z_]{1,32}$/;
@@ -248,10 +257,12 @@ export function isValidEmail(email: string): boolean {
 }
 
 /** Maps Buttondown's answer to a result. A collision answers "ok", like a
- *  creation. A firewall or spam rejection, Buttondown's own rate limits, a
- *  server error, a redirect, and anything undocumented answer "fallback", so
- *  the reader can finish on Buttondown's page, which can show its CAPTCHA. */
+ *  creation, or "fallback", like a refusal, while capped() is true. A firewall
+ *  or spam rejection, Buttondown's own rate limits, a server error, a redirect,
+ *  and anything undocumented answer "fallback", so the reader can finish on
+ *  Buttondown's page, which can show its CAPTCHA. */
 export async function outcome(res: Response): Promise<Result> {
+  if (res.ok) cappedDay = '';
   if (res.status === 201) {
     await checkType(res);
     return 'ok';
@@ -267,14 +278,20 @@ export async function outcome(res: Response): Promise<Result> {
     return 'fallback';
   }
   const { code, detail } = (body ?? {}) as { code?: unknown; detail?: unknown };
+  // The detail can echo the address or its domain. Both have an inner dot, so
+  // a word with one is left out of the text that is read. A web address without
+  // an @ stays, because the daily cap's detail may name the imports page by one.
+  const words = typeof detail === 'string' ? detail.split(/\s/) : [];
+  const text = words.filter((word) => (word.includes('://') ? !word.includes('@') : !/.\../.test(word))).join(' ');
   if (typeof code === 'string') {
-    if (ALREADY.has(code)) return 'ok';
+    if (ALREADY.has(code)) return capped() ? 'fallback' : 'ok';
     if (INVALID.has(code)) return 'invalid';
   } else if (res.status === 400) {
     // The detail can echo the address, so only the fact is logged.
     console.warn('subscribe: Buttondown answered 400 without a code');
-    if (typeof detail === 'string' && COLLISION.test(detail) && !DAILY_CAP.test(detail)) return 'ok';
+    if (COLLISION.test(text) && !DAILY_CAP.test(text)) return capped() ? 'fallback' : 'ok';
   }
+  if (res.status === 400 && (code === 'rate_limited' || DAILY_CAP.test(text))) cappedDay = utcDay(new Date());
   // A 422 lists schema failures; one located at email_address means the
   // address fails Buttondown's pattern.
   if (res.status === 422 && Array.isArray(detail) && detail.some(atEmailField)) return 'invalid';

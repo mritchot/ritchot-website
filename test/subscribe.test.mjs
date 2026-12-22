@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { handleSubscribe as handle, isSameOrigin, isValidEmail, limitKey } from '../src/worker/subscribe.ts';
 import worker from '../src/worker/index.ts';
@@ -23,6 +23,10 @@ function post({ email = ADDRESS, headers = SAME, body } = {}) {
 
 /** Calls the endpoint; `jobs` collects what it leaves to the background. */
 const handleSubscribe = (request, env, deps, jobs = []) => handle(request, env, { waitUntil: (job) => jobs.push(job) }, deps);
+
+// The Worker remembers a refusal at the daily cap until the next creation or
+// midnight UTC, so every test starts after a creation.
+beforeEach(() => handleSubscribe(post(), ENV, buttondown().deps));
 
 /** A stand-in for Buttondown that answers every call the same way and keeps
  *  what it was sent. */
@@ -381,6 +385,7 @@ const OUTCOMES = [
   ['created regular', 201, { id: 'sub_1', email_address: ADDRESS, type: 'regular' }, 200, 'ok'],
   ['created, address as type', 201, { id: 'sub_1', email_address: ADDRESS, type: ADDRESS }, 200, 'ok'],
   ...COLLISIONS.map(([name, status, body]) => [name, status, body, 200, 'ok']),
+  ['daily cap, web address', 400, { detail: 'You already subscribed too many people today. Use https://api.buttondown.com/v1/imports.' }, 503, 'fallback'],
   ['daily cap, no code', 400, { detail: 'Too many subscribers today. Use POST /v1/imports to add them in bulk.' }, 503, 'fallback'],
   ['400, no detail', 400, { metadata: {} }, 503, 'fallback'],
   ['uncoded 400 other reason', 400, { detail: 'Your request could not be processed.' }, 503, 'fallback'],
@@ -394,6 +399,7 @@ const OUTCOMES = [
   ['blocked address', 400, { code: 'email_blocked', detail: 'blocked' }, 503, 'fallback'],
   ['spammy ip', 400, { code: 'ip_address_spammy', detail: 'spam' }, 503, 'fallback'],
   ['daily cap', 400, { code: 'rate_limited', detail: 'use imports' }, 503, 'fallback'],
+  ['daily cap, code alone', 400, { code: 'rate_limited' }, 503, 'fallback'],
   ['not accepting', 400, { code: 'newsletter_not_accepting_subscribers', detail: 'x' }, 503, 'fallback'],
   ['rate limited', 429, { code: 'rate_limited', detail: 'slow down' }, 503, 'fallback'],
   ['bad key', 401, { detail: 'Invalid token.' }, 503, 'fallback'],
@@ -416,12 +422,36 @@ test('Buttondown answers map to ok, invalid, or fallback', async () => {
   }
 });
 
-test('a collision answers exactly as a creation: status, headers, and body', async () => {
-  const snapshot = async (res) => ({ status: res.status, headers: [...res.headers], body: await res.text() });
-  const created = await snapshot(await handleSubscribe(post(), ENV, buttondown(201, { id: 'sub_1' }).deps));
-  for (const [name, status, body] of COLLISIONS) {
-    assert.deepEqual(await snapshot(await handleSubscribe(post(), ENV, buttondown(status, body).deps)), created, name);
+test('a collision answers exactly as a new address does, created or refused at the daily cap: status, headers, and body', async () => {
+  const ask = async (status, body) => {
+    const res = await handleSubscribe(post(), ENV, buttondown(status, body).deps);
+    return { status: res.status, headers: [...res.headers], body: await res.text() };
+  };
+  const created = OUTCOMES[0];
+  const caps = OUTCOMES.filter(([name]) => name.startsWith('daily cap'));
+  assert.equal(caps.length, 4);
+  // Each refusal holds until the creation after it.
+  for (const [newAddress, ...answered] of [created, ...caps.flatMap((cap) => [cap, created])]) {
+    const want = await ask(...answered);
+    for (const [name, status, body] of COLLISIONS) assert.deepEqual(await ask(status, body), want, `${name}, after ${newAddress}`);
   }
+  // Buttondown's own rate limit is not the cap, nor is an address or a domain
+  // that a detail echoes.
+  const want = await ask(...created.slice(1));
+  await ask(429, { code: 'rate_limited', detail: 'slow down' });
+  await ask(400, { code: 'email_blocked', detail: 'imports@example.org is blocked.' });
+  await ask(400, { code: 'email_blocked', detail: 'x://imports@example.org is blocked.' });
+  await ask(400, { detail: 'The domain "imports.example" does not exist.' });
+  assert.deepEqual(await ask(400, { detail: 'imports@example.org already exists.' }), want);
+});
+
+test('daily cap: a refusal counts until midnight UTC', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-21T23:59:59Z') });
+  const ask = async (code) => (await answer(await handleSubscribe(post(), ENV, buttondown(400, { code }).deps))).result;
+  await ask('rate_limited');
+  assert.equal(await ask('email_already_exists'), 'fallback');
+  t.mock.timers.setTime(Date.parse('2026-12-22T00:00:00Z'));
+  assert.equal(await ask('email_already_exists'), 'ok');
 });
 
 test('the address never reaches console output or a response body', async () => {
