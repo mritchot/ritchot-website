@@ -207,6 +207,38 @@ check(
   metaOf('[**Org**](https://example.org/o) | 2020 | City').org === '<a href="https://example.org/o"><strong>Org</strong></a>',
 );
 
+// a bullet prints as one run of text, so another block in it would run into that text
+const bulletsOf = (list) => parseResume(`${entryDoc('Experience', '**Org** | 2020 | City')}${list}\n`).experience[0].bullets.slice(1);
+for (const [kind, list] of [
+  ['list', '- Main\n  - Sub one\n  - Sub two'],
+  ['list', '- One\n\n- Main\n\n  1. Sub'],
+  ['list', '- - Sub'],
+  ['paragraph', '- Main\n\n  More'],
+  ['code', '- Main\n\n      code'],
+  ['checkbox', '- [x] Done'],
+  ['checkbox', '- One\n\n- [ ] Open'],
+]) {
+  throws(
+    `resume: a ${kind} block in the bullet ${JSON.stringify(list)} refused`,
+    () => bulletsOf(list),
+    new RegExp(`^unsupported ${kind} block in a bullet of the "Name" experience entry .* write each point as a bullet of its own\\.`),
+  );
+}
+for (const [place, doc] of [
+  ['the "Name" education entry', entryDoc('Education', '**School** | City | 2020')],
+  ['the Featured Project section', `${head}\n## Featured Project — P\n\n- a bullet\n`],
+  ['the Certifications section', `${head}\n## Certifications\n\n- **A** — X • 2020\n`],
+]) {
+  throws(`resume: a nested bullet in ${place} refused`, () => parseResume(`${doc}  - Sub\n`), new RegExp(`^unsupported list block in a bullet of ${place}`));
+}
+const spaced = bulletsOf('- One\n\n\n- Two\n  goes on\n\n- Three').join('|');
+check('resume: blank lines between bullets and a wrapped line parse', spaced === 'One|Two\ngoes on|Three', JSON.stringify(spaced));
+// markdown reads these as a quote, a heading, a list, and code
+for (const text of ['>90% passed', '# of papers: 12', '2010. A start', '     Far in']) {
+  const printed = bulletsOf(`- ${text}`)[0].replace('&gt;', '>');
+  check(`resume: the bullet ${JSON.stringify(`- ${text}`)} prints as typed`, printed === text.trim(), printed);
+}
+
 const featuredLinks = (line) => parseResume(`${head}\n## Featured Project — P\n\n- a bullet\n\n${line}\n`).featured.links;
 throws(
   'resume: Featured Project prose beside a link refused',

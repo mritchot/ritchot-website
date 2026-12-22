@@ -98,6 +98,22 @@ function unsupported(t, section, fix = '') {
   );
 }
 
+/** The block that keeps a list item from printing as written, if any: a bullet
+ *  prints as one run of text, so a nested bullet or a second paragraph would
+ *  run into the text above it. An item on one line prints as typed, also when
+ *  markdown reads it as another block: ">90% passed" is a quote. */
+function extraBlock(item) {
+  // marked takes a checkbox out of the item's text, and in a list with blank
+  // lines between the bullets it puts the token inside the paragraph
+  if (item.task) return { type: 'checkbox' };
+  // blank lines after an item leave a space token in it
+  const blocks = item.tokens.filter((x) => x.type !== 'space');
+  const extra = blocks.find((x) => x.type !== 'text' && x.type !== 'paragraph') ?? blocks[1];
+  const oneLine = blocks.length === 1 && !item.raw.trim().includes('\n');
+  const nested = extra?.type === 'list' && !extra.ordered;
+  return oneLine && !nested ? undefined : extra;
+}
+
 /** The character references a links line uses as separators, by name and by
  *  code point: middot, bull, ndash, mdash, nbsp and amp. marked decodes most
  *  numeric references before the check below sees them. */
@@ -316,6 +332,17 @@ export function parseResume(md) {
         group.items.push(...items.map((i) => parseCert(i)));
       } else {
         throw unsupported(t, section);
+      }
+      for (const item of t.items) {
+        const extra = extraBlock(item);
+        if (extra) {
+          throw new Error(
+            `unsupported ${extra.type} block in a bullet of ` +
+              `${entry ? `the "${entry.title ?? entry.degree}" ${section} entry` : PLACES[section]} — it would ` +
+              `not print as written. A bullet takes one paragraph: write each point as a bullet of its own.` +
+              `\n  ${item.raw.trim().slice(0, 80)}`,
+          );
+        }
       }
       continue;
     }
