@@ -73,7 +73,7 @@ function labelStep(unit: Unit, n: number): number {
   return n <= 7 ? 1 : n <= 31 ? 7 : 14;
 }
 
-export interface ChartOpts {
+interface ChartOpts {
   /** Prefix for the ids of the chart's <title> and <desc>. */
   id: string;
   title: string;
@@ -90,7 +90,7 @@ export interface ChartOpts {
 const BAR_MAX = 57;
 
 /** "today", "this hour" or "this month": the bucket still running. */
-export const current = (unit: Unit): string => (unit === 'hour' ? 'this hour' : unit === 'day' ? 'today' : 'this month');
+const current = (unit: Unit): string => (unit === 'hour' ? 'this hour' : unit === 'day' ? 'today' : 'this month');
 
 /** Server-rendered bar chart of visitors per bucket. The SVG holds only grid lines and bars and
  *  stretches to its box, so it reads at any width; axis labels are HTML
