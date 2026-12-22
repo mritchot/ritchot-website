@@ -4,7 +4,7 @@
  * renderer feeds Chromium a document string with no origin, so there is no
  * base URL for relative font paths to resolve against and no server to fetch
  * them from. Inlining removes the whole class of problem, and the four latin
- * subsets total under 100 KB. The files are the site's own, in public/fonts/.
+ * subsets total about 105 KB. The files are the site's own, in public/fonts/.
  */
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
