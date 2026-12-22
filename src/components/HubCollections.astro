@@ -8,23 +8,21 @@ import { externalAttrs } from '../lib/rehype-external-links';
 ---
 
 <div class="hub-collections">
-  <p class="hub-label"><strong>Links</strong></p>
+  <h2 class="hub-label">Links</h2>
   <ul>
     {links.map((l) => <li><a href={l.url} {...externalAttrs(l.url)}>{l.label}</a></li>)}
   </ul>
 
-  <p class="hub-label"><strong>Writing</strong></p>
+  <h2 class="hub-label">Writing</h2>
   <ul>
     {writing.map((l) => <li><a href={l.url} {...externalAttrs(l.url)}>{l.label}</a></li>)}
   </ul>
 
-  <p class="hub-label"><strong>Documents</strong></p>
+  <h2 class="hub-label">Documents</h2>
   {
     documents.map((group) => (
       <>
-        <p class="sublabel">
-          <em>{group.title}</em>
-        </p>
+        <h3 class="sublabel">{group.title}</h3>
         <ul>
           {group.items.map((l) => (
             <li>
@@ -38,11 +36,20 @@ import { externalAttrs } from '../lib/rehype-external-links';
 </div>
 
 <style>
+  /* headings that keep the look of the text around them */
+  .hub-label,
+  .sublabel {
+    font: inherit;
+    text-wrap: inherit;
+  }
+
   .hub-label {
+    font-weight: 700;
     margin-block-start: 1.6em;
   }
 
   .sublabel {
+    font-style: italic;
     color: var(--ink-soft);
     margin-block-start: 1.1em;
   }
