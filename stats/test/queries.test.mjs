@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { deleteOldViews, loadDashboard, loadHour, markAlerted, markCrawlers, periodFor, RETENTION_DAYS, TRAIL_LIMIT } from '../src/queries.ts';
+import { deleteOldViews, loadDashboard, loadHour, markAlerted, markCrawlers, periodFor, RETENTION_DAYS, SEED_LIMIT, TRAIL_LIMIT } from '../src/queries.ts';
 import { sqliteDb } from './sqlite.mjs';
 
 /** A D1 stand-in that records each statement and its arguments, and answers
@@ -180,6 +180,26 @@ test('loadDashboard reads seeds only when the window opens after a UTC midnight'
       assert.ok(to > from && to - from < 86400, `${range} at offset ${offset}`);
     }
   }
+});
+
+test('loadDashboard reads at most SEED_LIMIT seeds, the newest, and warns when the cap is reached', async (t) => {
+  const warn = t.mock.method(console, 'warn', () => {});
+  // Singapore midnight is 16:00 UTC, so the window opens there and the seeds end
+  const lo = Date.parse('2026-12-08T16:00:00Z');
+  const seeds = Array.from({ length: SEED_LIMIT }, (_, i) => ({ at: new Date(lo - 2000 - i * 1000).toISOString(), visitor: `v${i}` }));
+  const db = sqliteDb([
+    { at: new Date(lo - 1000).toISOString(), path: '/', referrer: 'linkedin.com' },
+    { at: new Date(lo + 1000).toISOString(), path: '/writing/' },
+    ...seeds,
+  ]);
+  const offset = 8 * 3600;
+  const { cur, prev } = periodFor('7', TODAY, NOW, offset);
+  const d = await loadDashboard(db, cur, prev, 'day', TODAY, offset, 'Singapore');
+  assert.equal(Math.max(...db.read), SEED_LIMIT);
+  assert.deepEqual(d.sources, [{ name: 'linkedin.com', views: 1, uniques: 1, engaged: 1 }]);
+  // one seed under the cap logs nothing
+  await loadDashboard(sqliteDb(seeds.slice(1)), cur, prev, 'day', TODAY, offset, 'Singapore');
+  assert.deepEqual(warn.mock.calls.map((c) => c.arguments[0]), [`stats: the period opens after ${SEED_LIMIT} or more entry seeds; only the newest ${SEED_LIMIT} are read`]);
 });
 
 test('loadDashboard reads at most TRAIL_LIMIT trail rows, newest first, and warns and flags when the cap is reached', async () => {

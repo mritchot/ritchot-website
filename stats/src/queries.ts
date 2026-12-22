@@ -10,6 +10,12 @@ export const VISITOR_LIMIT = 100;
  *  are left out of every figure, and the dashboard and digest say so. */
 export const TRAIL_LIMIT = 50_000;
 
+/** The most entry seeds one load reads, newest first. The Worker holds them
+ *  beside the trail, so the limit is lower. A load that reaches it logs a
+ *  warning, and a visitor-day whose first page is left out counts under the
+ *  referrer of its next one. */
+export const SEED_LIMIT = 10_000;
+
 export function periodFor(
   range: RangeKey,
   today: string,
@@ -132,10 +138,11 @@ export async function loadDashboard(
   // each one its entry referrer and count nowhere: at most one day of rows.
   const [lo, hi] = bounds(cur, offset);
   if (lo !== null && lo % 86400 !== 0) {
-    add('seeds', `SELECT day, visitor, ts, kind, path, referrer FROM views WHERE ${human} AND ts >= ?1 AND ts < ?2`, [
-      dayStartTs(utcDay(new Date(lo * 1000)), 0),
-      lo,
-    ]);
+    add(
+      'seeds',
+      `SELECT day, visitor, ts, kind, path, referrer FROM views WHERE ${human} AND ts >= ?1 AND ts < ?2 ORDER BY ts DESC, id ASC LIMIT ${SEED_LIMIT}`,
+      [dayStartTs(utcDay(new Date(lo * 1000)), 0), lo],
+    );
   }
   if (!allRange) {
     add(
@@ -165,6 +172,10 @@ export async function loadDashboard(
   if (capped) {
     console.warn(`stats: the period holds ${TRAIL_LIMIT} or more trail rows; only the newest ${TRAIL_LIMIT} are counted`);
   }
+  const seedRows = rows<EntrySeed>('seeds');
+  if (seedRows.length >= SEED_LIMIT) {
+    console.warn(`stats: the period opens after ${SEED_LIMIT} or more entry seeds; only the newest ${SEED_LIMIT} are read`);
+  }
   const agg = aggregate(
     trailRows,
     unit,
@@ -175,7 +186,7 @@ export async function loadDashboard(
         : unit === 'day'
           ? days(cur.since ?? addDays(today, -29), cur.until ?? addDays(today, 1))
           : months(((allRange ? first : at?.firstDay) ?? today).slice(0, 7), today.slice(0, 7)),
-    rows<EntrySeed>('seeds'),
+    seedRows,
   );
 
   const split = (r: RawSplit | undefined): { total: Totals; site: Totals; course: Totals } => {
