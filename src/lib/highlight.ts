@@ -69,6 +69,9 @@ export async function highlightHtml(code: string, lang: string): Promise<string>
     lang: lang as Parameters<Highlighter['codeToTokens']>[1]['lang'],
     theme: 'github-light',
     includeExplanation: 'scopeName',
+    // By default Shiki stops a line after 500 ms, with tokens missing. The first
+    // line also compiles the grammar, so on a busy machine it can take that long.
+    tokenizeTimeLimit: 0, // no limit
   });
 
   const lines = tokens.map((line) =>
