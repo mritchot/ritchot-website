@@ -792,6 +792,26 @@ test('spikeMail leads with the biggest spike and lists its referrers', () => {
   assert.match(html, /@media \(prefers-color-scheme: dark\)/);
 });
 
+test('spikeMail lists the ten biggest spikes and counts the rest, under Gmail clipping', () => {
+  // the longest referrers the collector keeps, of a character that takes six bytes in HTML
+  const referrers = Array.from({ length: 5 }, (_, i) => ({ name: `${i}`.padEnd(253, '"'), views: 4 }));
+  const spikes = (n) => Array.from({ length: n }, (_, i) => ({ path: `${C}#/module/1/section/${i}`, views: 200 - i, uniques: 20, baseline: 0, referrers }));
+  const { subject, text, html } = spikeMail(spikes(180), SITE, DASH, new Date('2026-09-07T13:00:00Z'), 'x');
+  assert.match(subject, /200 views in the last hour \(\+179 more\)$/);
+  assert.match(html, /<h1[^>]*>180 pages spiked<\/h1>/);
+  assert.equal(count(html, /<h2/g), 10);
+  assert.ok(html.includes('section/<wbr>9</h2>') && !html.includes('section/<wbr>10</h2>'));
+  assert.match(html, />10 of 180 pages<\/p>/);
+  assert.equal(count(text, /usual 0\.0\/hour/g), 10);
+  assert.match(text, /\n10 of 180 pages\n\nDashboard: /);
+  assert.ok(Buffer.byteLength(html) < 102_000, `${Buffer.byteLength(html)} bytes`);
+  // the HTML cuts a long referrer, and the text keeps it whole
+  assert.ok(html.includes(`>4${'&quot;'.repeat(58)}…</td>`) && text.includes(`  ${referrers[4].name}\n`));
+  const ten = spikeMail(spikes(10), SITE, DASH, new Date('2026-09-07T13:00:00Z'), 'x');
+  assert.equal(count(ten.html, /<h2/g), 10);
+  assert.doesNotMatch(ten.html + ten.text, /10 of 10/);
+});
+
 test('spikeMail with nothing, and a single spike without a "+N more" suffix', () => {
   assert.deepEqual(spikeMail([], SITE, DASH, new Date(0), 'x'), { subject: 'ritchot.me spike', text: 'No spikes.', html: '' });
   const { subject } = spikeMail([stat('/a/', 21, 0)], SITE, DASH, new Date('2026-09-07T13:00:00Z'), 'x');

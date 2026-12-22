@@ -52,7 +52,8 @@ export function detectSpikes(
     .sort((a, b) => b.views - a.views);
 }
 
-/** Rows in each ranked table, as on the dashboard before its disclosure. */
+/** Rows in each ranked table, as on the dashboard before its disclosure,
+ *  and pages in a spike mail. */
 const TOP = 10;
 
 /** Gmail clips a message whose HTML passes 102 KB and hides the rest behind
@@ -960,7 +961,9 @@ export function spikeMail(
     `<h1 class="ink t-h1 t-top" style="margin:0;${sz('top')};${H1}">${spikes.length > 1 ? `${spikes.length} pages spiked` : 'A page spiked'}</h1>`,
     label(esc(hour.charAt(0).toUpperCase() + hour.slice(1)), '7px 0 0'),
   ];
-  for (const s of spikes) {
+  // Ten pages with five referrers each, their names cut, stay under the size
+  // at which Gmail clips a message.
+  for (const s of spikes.slice(0, TOP)) {
     out.push(clean(s.path));
     out.push(`  ${usual(s)}`);
     if (s.referrers.length) {
@@ -976,13 +979,18 @@ export function spikeMail(
           s.referrers.length
             ? tableHtml(
                 ['Referrer', 'Views'],
-                s.referrers.map((r) => ({ name: hostHtml(r.name), cells: [fmt(r.views)], bar: r.views })),
+                s.referrers.map((r) => ({ name: hostHtml(cutName(r.name, NAME_CUT)), cells: [fmt(r.views)], bar: r.views })),
                 { anywhere: true },
               )
             : `<p class="soft t-t" style="margin:0;font-family:${SERIF};${sz('t')};line-height:1.65;color:${LIGHT.soft}">From: direct or unknown</p>`
         }</div>`,
       ]),
     );
+  }
+  const cut = countText(TOP, spikes.length, 'page');
+  if (cut) {
+    out.push(cut, '');
+    body.push(label(cut, '16px 0 0'));
   }
   out.push(`Dashboard: ${dashboard}/?r=7`);
   return { subject, text: out.join('\n'), html: htmlPage(subject, site, dashboard, body) };
