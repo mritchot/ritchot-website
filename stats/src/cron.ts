@@ -15,8 +15,13 @@ export async function runCron(cron: string, env: Env, now: Date): Promise<void> 
   const offset = zoneOffsetSec(env.LOCAL_TZ, now);
   const label = zoneLabel(env.LOCAL_TZ, offset);
   // Mark crawler rows from yesterday's UTC day onward before either job
-  // reads, so a burst that straddles midnight UTC is caught too.
-  await markCrawlers(env.STATS, Math.floor(now.valueOf() / 1000) - 86400);
+  // reads, so a burst that straddles midnight UTC is caught too. A failure is
+  // logged and never stops the mail.
+  try {
+    await markCrawlers(env.STATS, Math.floor(now.valueOf() / 1000) - 86400);
+  } catch (err) {
+    console.error('stats: crawler marking failed', err);
+  }
   if (cron === WEEKLY) {
     // Retention: rows older than RETENTION_DAYS go before the digest reads.
     // A failure is logged and never stops the digest.

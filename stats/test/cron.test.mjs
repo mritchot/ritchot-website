@@ -115,6 +115,23 @@ test('the hourly run marks a burst from the last hour of the UTC day before', as
   assert.equal(env.STATS.sql.prepare('SELECT COUNT(*) AS n FROM views WHERE crawler = 1').get().n, 3);
 });
 
+test('a failed crawler marking is logged and stops neither mail', async (t) => {
+  const error = t.mock.method(console, 'error', () => {});
+  const env = worker(spike('/writing/', '2026-12-16T23:00:00Z'));
+  const { batch } = env.STATS;
+  env.STATS.batch = async (list) => {
+    if (list.some((s) => s.text.startsWith('UPDATE views'))) throw new Error('storage reset');
+    return batch(list);
+  };
+  await run(t, WEEKLY, env, '2026-12-17T00:00:00Z');
+  await run(t, HOURLY, env, '2026-12-17T00:05:00Z');
+  assert.deepEqual(subjects(env).map((s) => s.split(':')[0]), ['ritchot.me weekly', 'ritchot.me spike']);
+  assert.deepEqual(
+    error.mock.calls.map((c) => `${c.arguments[0]}: ${c.arguments[1].message}`),
+    Array(2).fill('stats: crawler marking failed: storage reset'),
+  );
+});
+
 test('a missing DIGEST_TO fails the run without the text of the mail, and marks no path', async (t) => {
   const consoles = ['log', 'warn', 'error'].map((k) => t.mock.method(console, k, () => {}));
   for (const DIGEST_TO of [undefined, '']) {
