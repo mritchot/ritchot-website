@@ -597,7 +597,7 @@ export function mountSuminagashi(host: HTMLElement): void {
 
     frameEma = frameEma * 0.95 + Math.min(now - (loopPrev || now), 50) * 0.05;
     loopPrev = now;
-    if (frameEma > 24 && degraded < 3) degrade();
+    if (frameEma > 24 && degraded < 2) degrade();
 
     if (now >= nextPourAt) schedulePour(now);
     step(dt, now);
