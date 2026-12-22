@@ -167,11 +167,9 @@ function record(request: Request, response: Response, env: Env): Promise<void> |
   const host = env.SITE_HOST ?? 'ritchot.me';
   // Preview deployments on workers.dev must not write production rows.
   if (url.hostname !== host) return null;
-  const kind = isCoursePath(url.pathname)
-    ? classifyCourse(url.pathname)
-    : classify(url.pathname, response.headers.get('content-type'));
+  const kind = isCoursePath(url.pathname) ? classifyCourse(url.pathname) : classify(url.pathname);
   // Page views are counted by /hit, never from the HTML request.
-  if (!kind || kind === 'page') return null;
+  if (!kind) return null;
   const ua = request.headers.get('user-agent');
   const cf = request.cf as { country?: unknown; asOrganization?: unknown } | undefined;
   const now = new Date();

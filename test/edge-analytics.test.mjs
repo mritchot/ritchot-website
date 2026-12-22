@@ -27,12 +27,12 @@ const SAFARI =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.0 Safari/605.1.15';
 const FIREFOX = 'Mozilla/5.0 (X11; Linux x86_64; rv:143.0) Gecko/20100101 Firefox/143.0';
 
-test('classify: feeds and documents by path, pages by content type, else nothing', () => {
-  assert.equal(classify('/feed.xml', 'application/rss+xml'), 'feed');
-  assert.equal(classify('/docs/x.pdf', 'application/pdf'), 'doc');
-  assert.equal(classify('/resume.pdf', 'application/pdf'), 'doc');
-  assert.equal(classify('/writing/a-post/', 'text/html; charset=utf-8'), 'page');
-  assert.equal(classify('/theme.js', 'text/javascript'), null);
+test('classify: feeds and documents by path, else nothing', () => {
+  assert.equal(classify('/feed.xml'), 'feed');
+  assert.equal(classify('/docs/x.pdf'), 'doc');
+  assert.equal(classify('/resume.pdf'), 'doc');
+  assert.equal(classify('/writing/a-post/'), null);
+  assert.equal(classify('/theme.js'), null);
 });
 
 test('course paths: its PDFs are documents, and a GET never counts as a page', () => {

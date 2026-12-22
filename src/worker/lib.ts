@@ -44,10 +44,9 @@ export function isCourseView(path: string): boolean {
 }
 
 /** What a successful GET at this path counts as; null means do not count. */
-export function classify(pathname: string, contentType: string | null): Kind | null {
+export function classify(pathname: string): Kind | null {
   if (FEEDS.has(pathname)) return 'feed';
   if (pathname.startsWith('/docs/') || pathname === '/resume.pdf') return 'doc';
-  if (contentType && /^text\/html\b/i.test(contentType)) return 'page';
   return null;
 }
 
