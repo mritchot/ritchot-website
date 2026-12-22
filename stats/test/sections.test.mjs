@@ -88,9 +88,8 @@ test('aggregate: uniques are distinct day-visitor pairs, per section and overall
   ];
   const a = aggregate(rows, 'day', 0, dayLabels('2026-12-14', '2026-12-16'));
   assert.deepEqual(a.total.page, { views: 5, uniques: 3 });
-  assert.deepEqual(a.site.page, { views: 3, uniques: 2 });
   assert.deepEqual(a.course.page, { views: 2, uniques: 2 });
-  // one visitor-day read both sections, so section visitors add up to more than the total
+  // one visitor-day read both sections
   assert.equal(a.both, 1);
   assert.deepEqual(a.total.series, [
     { label: '2026-12-14', views: 4, uniques: 2 },
@@ -138,7 +137,7 @@ test('aggregate: downloads stay out of page figures, ranked by count', () => {
   const a = aggregate(rows, 'day', 0, () => ['1970-01-01']);
   assert.deepEqual(a.total.page, { views: 1, uniques: 1 });
   assert.deepEqual(a.total.doc, { views: 3, uniques: 3 });
-  assert.deepEqual(a.site.doc, { views: 1, uniques: 1 });
+  assert.deepEqual(a.site.docs, [{ path: '/resume.pdf', views: 1, uniques: 1 }]);
   assert.deepEqual(a.course.docs, [{ path: `${C}needs-analysis/learner-persona.pdf`, views: 2, uniques: 2 }]);
   assert.deepEqual(a.site.pages.map((p) => p.path), ['/']);
   assert.equal(a.countries[0].views, 1);
@@ -221,20 +220,20 @@ test('aggregate: a main-site visitor-day counts under the referrer of its first 
     row('2026-12-14', 'e', 6, '/resume/', { referrer: 'linkedin.com' }),
   ];
   const a = aggregate(rows, 'day', 0, () => ['1970-01-01']);
-  assert.deepEqual(a.site.referrers, [
-    { name: '', views: 3, uniques: 2 },
-    { name: 'news.ycombinator.com', views: 3, uniques: 1 },
-    { name: 'linkedin.com', views: 1, uniques: 1 },
+  assert.deepEqual(a.sources, [
+    { name: '', views: 3, uniques: 2, engaged: 2 },
+    { name: 'news.ycombinator.com', views: 3, uniques: 1, engaged: 1 },
+    { name: 'linkedin.com', views: 1, uniques: 1, engaged: 1 },
   ]);
   // totals and pages still count every row
-  assert.deepEqual(a.site.page, { views: 7, uniques: 4 });
+  assert.deepEqual(a.total.page, { views: 7, uniques: 4 });
   assert.equal(a.site.pages.find((p) => p.path === '/writing/').views, 3);
   // the input order never changes the entry
   const b = aggregate([...rows].reverse(), 'day', 0, () => ['1970-01-01']);
-  assert.deepEqual(b.site.referrers, a.site.referrers);
+  assert.deepEqual(b.sources, a.sources);
 });
 
-test('aggregate: each section takes its own entry referrer', () => {
+test('aggregate: the course takes its own entry referrer, and the site the first of either section', () => {
   // a reader enters the main site from search, then opens the course, whose
   // first route reports LinkedIn; a click from the course back to the site
   // carries no referrer
@@ -247,9 +246,9 @@ test('aggregate: each section takes its own entry referrer', () => {
     row('2026-12-14', 'b', 20, '/'),
   ];
   const a = aggregate(rows, 'day', 0, () => ['1970-01-01']);
-  assert.deepEqual(a.site.referrers, [
-    { name: 'google.com', views: 2, uniques: 1 },
-    { name: '', views: 1, uniques: 1 },
+  assert.deepEqual(a.sources, [
+    { name: 'google.com', views: 4, uniques: 1, engaged: 1 },
+    { name: 'x.com', views: 2, uniques: 1, engaged: 1 },
   ]);
   assert.deepEqual(a.course.referrers, [
     { name: 'linkedin.com', views: 2, uniques: 1 },
@@ -290,7 +289,7 @@ test('aggregate: a visitor-day that starts before the window keeps its entry ref
     row('2026-12-08', 'a', lo - 120, `${C}#/module/1`),
     row('2026-12-08', 'b', lo - 3600, '/writing/'),
     row('2026-12-08', 'b', lo - 7200, '/', { referrer: 'google.com' }),
-    // a page in the other section sets nothing in this one
+    // a page on the main site names no source for the course
     row('2026-12-08', 'c', lo - 60, '/', { referrer: 'x.com' }),
   ];
   const rows = [
@@ -305,25 +304,19 @@ test('aggregate: a visitor-day that starts before the window keeps its entry ref
     { name: '', views: 1, uniques: 1 },
     { name: 'linkedin.com', views: 1, uniques: 1 },
   ]);
-  assert.deepEqual(a.site.referrers, [
-    { name: 'bing.com', views: 1, uniques: 1 },
-    { name: 'google.com', views: 1, uniques: 1 },
-  ]);
+  assert.deepEqual(
+    a.sources.map((s) => [s.name, s.views]),
+    ['bing.com', 'google.com', 'linkedin.com', 'x.com'].map((name) => [name, 1]),
+  );
   // the seeds count nowhere
   const plain = aggregate(rows, 'day', 8 * 3600, labels);
-  for (const k of ['site', 'course']) {
-    assert.deepEqual(a[k].page, plain[k].page);
-    assert.deepEqual(a[k].pages, plain[k].pages);
-    assert.deepEqual(a[k].series, plain[k].series);
-  }
+  assert.deepEqual(a.site, plain.site);
+  for (const k of ['page', 'pages', 'series']) assert.deepEqual(a.course[k], plain.course[k]);
   assert.deepEqual(a.total, plain.total);
   assert.equal(a.both, plain.both);
   assert.deepEqual(a.countries, plain.countries);
   assert.deepEqual(a.sorted, plain.sorted);
   assert.deepEqual(a.course.parts, plain.course.parts);
-  // without the seeds, a and b would count under Direct
-  assert.deepEqual(plain.site.referrers, [
-    { name: '', views: 1, uniques: 1 },
-    { name: 'bing.com', views: 1, uniques: 1 },
-  ]);
+  // without the seeds, a, b, and c would count under Direct
+  assert.deepEqual(plain.sources.map((s) => [s.name, s.views]), [['', 3], ['bing.com', 1]]);
 });

@@ -30,12 +30,12 @@ function fakeDb() {
         if (sql.includes('courseFirstDay')) {
           return {
             results: [
-              { views: 100, uniques: 70, firstDay: '2026-09-08', courseViews: 40, courseUniques: 25, mainUniques: 50, courseFirstDay: '2026-11-03', mainFirstDay: '2026-09-08' },
+              { views: 100, uniques: 70, firstDay: '2026-09-08', courseViews: 40, courseUniques: 25, courseFirstDay: '2026-11-03' },
             ],
           };
         }
         if (sql.includes('crawler = 1')) return { results: [{ views: 9, uniques: 2 }] };
-        if (sql.includes('courseViews')) return { results: [{ views: 30, uniques: 20, courseViews: 10, courseUniques: 6, mainUniques: 15 }] };
+        if (sql.includes('courseViews')) return { results: [{ views: 30, uniques: 20, courseViews: 10, courseUniques: 6 }] };
         return { results: [] };
       });
     },
@@ -66,13 +66,12 @@ for (const offset of [0, 8 * 3600]) {
         assert.equal(allTime, undefined);
         assert.equal(d.total.prev, null);
       } else {
-        for (const col of ['courseViews', 'courseUniques', 'mainUniques', 'courseFirstDay', 'mainFirstDay']) {
+        for (const col of ['courseViews', 'courseUniques', 'courseFirstDay']) {
           assert.match(allTime, new RegExp(`AS ${col}\\b`), col);
         }
         assert.deepEqual(d.course.allTime, { views: 40, uniques: 25, firstDay: '2026-11-03' });
-        assert.deepEqual(d.site.allTime, { views: 60, uniques: 50, firstDay: '2026-09-08' });
+        assert.deepEqual(d.total.allTime, { views: 100, uniques: 70, firstDay: '2026-09-08' });
         assert.deepEqual(d.course.prev, { views: 10, uniques: 6 });
-        assert.deepEqual(d.site.prev, { views: 20, uniques: 15 });
         assert.deepEqual(d.total.prev, { views: 30, uniques: 20 });
       }
       assert.deepEqual(d.crawl, { views: 9, uniques: 2 });
@@ -152,9 +151,8 @@ test('loadDashboard: a visitor-day that straddles the window keeps its entry ref
   // the window opens at Singapore midnight, 16:00 UTC; the seeds cover the hours before it that UTC day
   assert.deepEqual(seedSql(db).args, [at('2026-12-08T00:00:00Z'), at('2026-12-08T16:00:00Z')]);
   assert.deepEqual(d.course.referrers, [{ name: 'linkedin.com', views: 2, uniques: 1 }]);
-  assert.deepEqual(d.site.referrers, [{ name: '', views: 1, uniques: 1 }, { name: 'google.com', views: 1, uniques: 1 }]);
-  // the visitor list names the sources that Came from does
-  assert.deepEqual(d.sources.map((s) => s.name).sort(), ['', 'google.com', 'linkedin.com']);
+  assert.deepEqual(d.sources.map((s) => [s.name, s.views]), [['linkedin.com', 2], ['', 1], ['google.com', 1]]);
+  // the visitor list names the same sources
   assert.deepEqual(d.visitors.map((v) => [v.steps[0].path, v.referrer]), [['/writing/', null], ['/writing/', 'google.com'], [`${C}#/module/1`, 'linkedin.com']]);
   // only the rows inside the window count
   assert.deepEqual(d.total.page, { views: 4, uniques: 3 });
@@ -235,7 +233,7 @@ test('loadDashboard keeps two same-second page views from one visitor in the ord
   const { cur, prev } = periodFor('7', TODAY, NOW, 0);
   const d = await loadDashboard(viewsDb([view('/a/', 'google.com'), view('/b/', 'bing.com')]), cur, prev, 'day', TODAY, 0, 'UTC');
   assert.deepEqual(d.visitors.map((v) => [v.referrer, v.steps.map((s) => s.path)]), [['google.com', ['/a/', '/b/']]]);
-  assert.deepEqual(d.site.referrers, [{ name: 'google.com', views: 2, uniques: 1 }]);
+  assert.deepEqual(d.sources, [{ name: 'google.com', views: 2, uniques: 1, engaged: 1 }]);
 });
 
 test('loadDashboard counts a document once per visitor, path, and UTC day, so repeats push no view out', async () => {

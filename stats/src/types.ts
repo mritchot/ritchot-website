@@ -31,8 +31,8 @@ export interface NameRow extends Totals {
   name: string;
 }
 
-/** One section of the site: the main website or the AI literacy course.
- *  Figures count page rows; `doc` and `docs` count download rows. */
+/** One section of the site. Figures count page rows; `doc` and `docs` count
+ *  download rows. */
 export interface SectionStats {
   page: Totals;
   doc: Totals;
@@ -80,7 +80,8 @@ export interface Dashboard {
     series: Point[];
     allTime: Totals & { firstDay: string | null };
   };
-  site: SectionStats;
+  /** The main website, everything outside the course: what it shows. */
+  site: Pick<SectionStats, 'pages' | 'docs'>;
   course: SectionStats & { parts: PartRow[]; modules: ModuleRow[] };
   /** Visitor-days with page views in both sections. */
   both: number;

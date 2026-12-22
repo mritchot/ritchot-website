@@ -19,18 +19,6 @@ const VIEWS = [20, 10, 30, 0, 15, 25, 20];
 const UNIQUES = [15, 8, 20, 0, 12, 20, 15];
 const series = DAYS.map((label, i) => ({ label, views: VIEWS[i], uniques: UNIQUES[i] }));
 
-const section = (k, extra = {}) => ({
-  page: k === 'main' ? { views: 80, uniques: 70 } : { views: 40, uniques: 25 },
-  doc: k === 'main' ? { views: 1, uniques: 1 } : { views: 0, uniques: 0 },
-  prev: k === 'main' ? { views: 60, uniques: 50 } : { views: 40, uniques: 20 },
-  series,
-  pages: [],
-  referrers: [],
-  docs: [],
-  allTime: k === 'main' ? { views: 300, uniques: 250, firstDay: '2026-09-01' } : { views: 200, uniques: 150, firstDay: '2026-09-02' },
-  ...extra,
-});
-
 const week = {
   period: { since: '2026-09-03', until: '2026-09-10' },
   unit: 'day',
@@ -41,24 +29,25 @@ const week = {
     series,
     allTime: { views: 500, uniques: 400, firstDay: '2026-09-01' },
   },
-  site: section('main', {
+  site: {
     pages: [
       { path: '/x/', views: 50, uniques: 45 },
       { path: '/writing/', views: 30, uniques: 25 },
     ],
-    referrers: [
-      { name: '', views: 60, uniques: 50 },
-      { name: 'news.ycombinator.com', views: 20, uniques: 20 },
-    ],
     docs: [{ path: '/resume.pdf', views: 1, uniques: 1 }],
-  }),
-  course: section('course', {
+  },
+  course: {
+    page: { views: 40, uniques: 25 },
+    doc: { views: 0, uniques: 0 },
+    prev: { views: 40, uniques: 20 },
+    series,
+    allTime: { views: 200, uniques: 150, firstDay: '2026-09-02' },
     pages: [{ path: C, views: 40, uniques: 25 }],
     referrers: [{ name: 'linkedin.com', views: 40, uniques: 25 }],
     docs: [{ path: `${C}needs-analysis/learner-persona.pdf`, views: 2, uniques: 1 }],
     parts: PARTS.map((p, i) => ({ ...p, views: i < 3 ? 10 : i === 10 ? 4 : 0, uniques: i < 3 ? 8 : i === 10 ? 3 : 0 })),
     modules: [],
-  }),
+  },
   both: 5,
   engaged: 56,
   sources: [
@@ -506,7 +495,7 @@ test('weeklyMail marks empty tables, a missing prior week, and no first day', ()
     {
       ...week,
       total: { ...week.total, prev: null, allTime: { views: 0, uniques: 0, firstDay: null } },
-      site: { ...week.site, ...empty },
+      site: { pages: [], docs: [] },
       course: { ...week.course, ...empty, page: { views: 0, uniques: 0 }, parts: PARTS.map((p) => ({ ...p, views: 0, uniques: 0 })) },
       sources: [],
       countries: [],
@@ -677,7 +666,7 @@ test('the digest counts a visitor-day under the referrer of its first page, as t
   const d = {
     ...week,
     total: { ...agg.total, prev: null, allTime },
-    site: { ...agg.site, prev: null, allTime },
+    site: agg.site,
     course: { ...agg.course, prev: null, allTime },
     both: agg.both,
     engaged: agg.engaged,

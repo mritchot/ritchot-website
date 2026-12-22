@@ -212,7 +212,7 @@ export interface SectionCore {
 export interface Aggregate {
   firstDay: string | null;
   total: { page: Totals; doc: Totals; series: Point[] };
-  site: SectionCore;
+  site: Pick<SectionCore, 'pages' | 'docs'>;
   course: SectionCore & { parts: PartRow[]; modules: ModuleRow[] };
   both: number;
   engaged: number;
@@ -225,6 +225,12 @@ export interface Aggregate {
    *  day|visitor, '' for direct. */
   entries: ReadonlyMap<string, string>;
 }
+
+const pathRows = (map: Map<string, Tally>): PathRow[] => ranked(map).map(([path, t]) => ({ path, ...t }));
+
+/** Downloads rank by count. */
+const docRows = (map: Map<string, Tally>): PathRow[] =>
+  pathRows(map).sort((a, b) => b.views - a.views || b.uniques - a.uniques || byKey(a.path, b.path));
 
 class Section {
   page: Tally = { views: 0, ids: new Set() };
@@ -243,12 +249,9 @@ class Section {
       page: totals(this.page),
       doc: totals(this.doc),
       series: labels.map((label) => ({ label, ...totals(this.series.get(label)) })),
-      pages: ranked(this.pages).map(([path, t]) => ({ path, ...t })),
+      pages: pathRows(this.pages),
       referrers: ranked(this.referrers).map(([name, t]) => ({ name, ...t })),
-      // downloads rank by count, as the docs statement did
-      docs: ranked(this.docs)
-        .map(([path, t]) => ({ path, ...t }))
-        .sort((a, b) => b.views - a.views || b.uniques - a.uniques || byKey(a.path, b.path)),
+      docs: docRows(this.docs),
       firstDay: this.firstDay,
     };
   }
@@ -279,7 +282,8 @@ export function aggregate(
   labelsFor: (firstDay: string | null) => string[],
   seeds: readonly EntrySeed[] = [],
 ): Aggregate {
-  const site = new Section();
+  // of the main website, only the pages and documents are shown
+  const site = { pages: new Map<string, Tally>(), docs: new Map<string, Tally>() };
   const course = new Section();
   const all = new Section();
   const parts = new Map<string, Tally>();
@@ -291,36 +295,35 @@ export function aggregate(
 
   for (const r of [...seeds].sort(inOrder)) {
     if (r.kind !== 'page') continue;
-    const sec = isCourse(r.path) ? course : site;
     const id = `${r.day}|${r.visitor}`;
-    for (const s of [sec, all]) if (!s.entry.has(id)) s.entry.set(id, r.referrer ?? '');
+    for (const s of isCourse(r.path) ? [course, all] : [all]) if (!s.entry.has(id)) s.entry.set(id, r.referrer ?? '');
   }
 
   const sorted = [...rows].sort(inOrder);
   for (const r of sorted) {
     const id = `${r.day}|${r.visitor}`;
     const inCourse = isCourse(r.path);
-    const sec = inCourse ? course : site;
+    const paths = inCourse ? course : site;
+    const sections = inCourse ? [course, all] : [all];
     if (r.kind === 'doc') {
-      count(sec.doc, id);
-      count(all.doc, id);
-      count(tallyIn(sec.docs, r.path), id);
+      for (const s of sections) count(s.doc, id);
+      count(tallyIn(paths.docs, r.path), id);
       continue;
     }
     if (r.kind !== 'page') continue;
     const label = bucketOf(r.ts, unit, offsetSec);
     const day = unit === 'day' ? label : bucketOf(r.ts, 'day', offsetSec);
-    for (const s of [sec, all]) {
+    for (const s of sections) {
       count(s.page, id);
       count(tallyIn(s.series, label), id);
       if (s.firstDay === null || day < s.firstDay) s.firstDay = day;
     }
-    count(tallyIn(sec.pages, r.path), id);
+    count(tallyIn(paths.pages, r.path), id);
     // Later pages arrive with no referrer: the collector stores a same-site
     // referrer as none, and the course reports one with a visit's first route
     // only. Each visitor-day counts under the referrer of its first page in
-    // the section, and on the site, so one visit never splits into Direct.
-    for (const s of [sec, all]) {
+    // the course, and on the site, so one visit never splits into Direct.
+    for (const s of sections) {
       let ref = s.entry.get(id);
       if (ref === undefined) {
         ref = r.referrer ?? '';
@@ -348,7 +351,6 @@ export function aggregate(
   }
 
   const labels = labelsFor(all.firstDay);
-  const siteCore = site.core(labels);
   const courseCore = course.core(labels);
   const totalCore = all.core(labels);
   const partRows: PartRow[] = PARTS.map((p) => ({ ...p, ...totals(parts.get(p.key)) }));
@@ -368,7 +370,7 @@ export function aggregate(
       doc: totalCore.doc,
       series: totalCore.series,
     },
-    site: siteCore,
+    site: { pages: pathRows(site.pages), docs: docRows(site.docs) },
     course: { ...courseCore, parts: partRows, modules },
     both: [...read.values()].filter((v) => v === 3).length,
     engaged: engaged.size,

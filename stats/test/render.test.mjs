@@ -9,20 +9,8 @@ const series = [
   { label: '2026-09-02', views: 0, uniques: 0 },
   { label: '2026-09-03', views: 30, uniques: 20 },
 ];
-const VIEWS = { main: [6, 0, 18], course: [4, 0, 12], views: [10, 0, 30] };
+const VIEWS = { course: [4, 0, 12], views: [10, 0, 30] };
 const sectionSeries = (k) => series.map(({ label }, i) => ({ label, views: VIEWS[k][i], uniques: Math.round(VIEWS[k][i] * 0.6) }));
-
-const section = (k, extra = {}) => ({
-  page: { views: k === 'main' ? 60 : 40, uniques: k === 'main' ? 45 : 30 },
-  doc: { views: k === 'main' ? 2 : 1, uniques: k === 'main' ? 2 : 1 },
-  prev: { views: k === 'main' ? 50 : 30, uniques: k === 'main' ? 35 : 20 },
-  series: sectionSeries(k),
-  pages: [],
-  referrers: [],
-  docs: [],
-  allTime: { views: k === 'main' ? 600 : 400, uniques: k === 'main' ? 420 : 280, firstDay: k === 'main' ? '2026-08-01' : '2026-08-20' },
-  ...extra,
-});
 
 const dashboard = {
   period: { since: '2026-09-01', until: '2026-09-08' },
@@ -34,15 +22,16 @@ const dashboard = {
     series,
     allTime: { views: 1000, uniques: 700, firstDay: '2026-08-01' },
   },
-  site: section('main', {
+  site: {
     pages: [{ path: '/writing/<b>x</b>/', views: 60, uniques: 40 }],
-    referrers: [
-      { name: '', views: 50, uniques: 30 },
-      { name: 'news.ycombinator.com', views: 20, uniques: 15 },
-    ],
     docs: [{ path: '/resume.pdf', views: 2, uniques: 2 }],
-  }),
-  course: section('course', {
+  },
+  course: {
+    page: { views: 40, uniques: 30 },
+    doc: { views: 1, uniques: 1 },
+    prev: { views: 30, uniques: 20 },
+    series: sectionSeries('course'),
+    allTime: { views: 400, uniques: 280, firstDay: '2026-08-20' },
     pages: [
       { path: `${C}#/module/3`, views: 20, uniques: 12 },
       { path: C, views: 15, uniques: 15 },
@@ -56,7 +45,7 @@ const dashboard = {
       known: m.sections,
       cells: Array.from({ length: m.sections }, (_, s) => Math.max(0, 40 - 10 * i - s * 3)),
     })),
-  }),
+  },
   both: 5,
   engaged: 35,
   sources: [
@@ -506,7 +495,6 @@ test('all time: month buckets, no prior-period delta, open-ended span', () => {
       period: { since: null, until: null },
       unit: 'month',
       total: { ...dashboard.total, prev: null, series: months, allTime: { views: 12, uniques: 10, firstDay: null } },
-      site: { ...dashboard.site, prev: null, series: months },
       course: { ...dashboard.course, prev: null, series: months },
     },
     'all',
@@ -535,7 +523,6 @@ test('Counting: the local-day note names the chart unit and needs a zone offset'
       period: { since: null, until: null },
       unit: 'month',
       total: { ...dashboard.total, prev: null, series: months },
-      site: { ...dashboard.site, prev: null, series: months },
       course: { ...dashboard.course, prev: null, series: months },
     },
     'all',

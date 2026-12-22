@@ -80,22 +80,20 @@ function within(p: Period, offset: number, cond: string, n: number): { where: st
 const IN_COURSE = 'substr(path, 1, ?1) = ?2';
 const SPLIT =
   `SUM(${IN_COURSE}) AS courseViews, ` +
-  `COUNT(DISTINCT CASE WHEN ${IN_COURSE} THEN day || visitor END) AS courseUniques, ` +
-  `COUNT(DISTINCT CASE WHEN ${IN_COURSE} THEN NULL ELSE day || visitor END) AS mainUniques`;
+  `COUNT(DISTINCT CASE WHEN ${IN_COURSE} THEN day || visitor END) AS courseUniques`;
 
 interface RawSplit {
   views: number;
   uniques: number;
   courseViews: number | null;
   courseUniques: number;
-  mainUniques: number;
 }
 
 /** Everything the dashboard shows. The trail rows, at most TRAIL_LIMIT of
  *  them, carry every figure for the period, aggregated in the Worker by
  *  sections.ts; SQL adds only what lies outside the period: all-time and
- *  prior-period totals per section, the crawler rows, and the entry seeds.
- *  The weekly digest reads the same figures. */
+ *  prior-period totals, the crawler rows, and the entry seeds. The weekly
+ *  digest reads the same figures. */
 export async function loadDashboard(
   db: D1Database,
   cur: Period,
@@ -148,8 +146,7 @@ export async function loadDashboard(
     add(
       'allTime',
       `SELECT COUNT(*) AS views, COUNT(DISTINCT day || visitor) AS uniques, MIN(date(ts + ?3, 'unixepoch')) AS firstDay, ${SPLIT}, ` +
-        `MIN(CASE WHEN ${IN_COURSE} THEN date(ts + ?3, 'unixepoch') END) AS courseFirstDay, ` +
-        `MIN(CASE WHEN ${IN_COURSE} THEN NULL ELSE date(ts + ?3, 'unixepoch') END) AS mainFirstDay ` +
+        `MIN(CASE WHEN ${IN_COURSE} THEN date(ts + ?3, 'unixepoch') END) AS courseFirstDay ` +
         `FROM views WHERE ${human}`,
       [...course, offset],
     );
@@ -166,7 +163,7 @@ export async function loadDashboard(
 
   const results = await db.batch(stmts);
   const rows = <T>(name: string): T[] => (results[names.indexOf(name)]?.results ?? []) as T[];
-  const at = rows<RawSplit & { firstDay: string | null; courseFirstDay: string | null; mainFirstDay: string | null }>('allTime')[0];
+  const at = rows<RawSplit & { firstDay: string | null; courseFirstDay: string | null }>('allTime')[0];
   const trailRows = rows<TrailRow>('trail');
   const capped = trailRows.length >= TRAIL_LIMIT;
   if (capped) {
@@ -189,26 +186,19 @@ export async function loadDashboard(
     seedRows,
   );
 
-  const split = (r: RawSplit | undefined): { total: Totals; site: Totals; course: Totals } => {
-    const views = r?.views ?? 0;
-    const courseViews = r?.courseViews ?? 0;
-    return {
-      total: { views, uniques: r?.uniques ?? 0 },
-      site: { views: views - courseViews, uniques: r?.mainUniques ?? 0 },
-      course: { views: courseViews, uniques: r?.courseUniques ?? 0 },
-    };
-  };
+  const split = (r: RawSplit | undefined): { total: Totals; course: Totals } => ({
+    total: { views: r?.views ?? 0, uniques: r?.uniques ?? 0 },
+    course: { views: r?.courseViews ?? 0, uniques: r?.courseUniques ?? 0 },
+  });
   const p = prev ? split(rows<RawSplit>('pagePrev')[0]) : null;
   const a = split(at);
   const allTime = allRange
     ? {
         total: { ...agg.total.page, firstDay: agg.firstDay },
-        site: { ...agg.site.page, firstDay: agg.site.firstDay },
         course: { ...agg.course.page, firstDay: agg.course.firstDay },
       }
     : {
         total: { ...a.total, firstDay: at?.firstDay ?? null },
-        site: { ...a.site, firstDay: at?.mainFirstDay ?? null },
         course: { ...a.course, firstDay: at?.courseFirstDay ?? null },
       };
 
@@ -216,7 +206,7 @@ export async function loadDashboard(
     period: cur,
     unit,
     total: { ...agg.total, prev: p?.total ?? null, allTime: allTime.total },
-    site: { ...agg.site, prev: p?.site ?? null, allTime: allTime.site },
+    site: agg.site,
     course: { ...agg.course, prev: p?.course ?? null, allTime: allTime.course },
     both: agg.both,
     engaged: agg.engaged,
