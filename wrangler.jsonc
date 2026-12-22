@@ -1,7 +1,8 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "ritchot-website",
-  // Newest date supported by the workerd bundled with the pinned wrangler.
+  // The Workers runtime behaves as it did on this date. An upgrade of wrangler
+  // does not move it; raise it by hand, and test the Worker with it first.
   "compatibility_date": "2026-07-08",
   // The Worker (src/worker/) handles every request that reaches it:
   //   POST /hit: the page-view beacon. It records the view to D1.
