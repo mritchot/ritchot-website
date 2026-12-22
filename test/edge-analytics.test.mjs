@@ -265,8 +265,9 @@ const ALIASES = { '/about': '/about/', '/about/index.html': '/about/', '/about//
 
 /** The collector's bindings as stand-ins: the assets serve HTML at the given
  *  paths, redirect the aliases and 404 elsewhere, and STATS keeps the
- *  arguments of every insert. `extra` adds bindings. */
-function collector(pages = ['/about/'], extra = {}) {
+ *  arguments of every insert. `extra` adds bindings, and `handler` is the
+ *  copy of the Worker that answers. */
+function collector(pages = ['/about/'], extra = {}, handler = worker) {
   const fetched = [];
   const inserts = [];
   const jobs = [];
@@ -292,7 +293,7 @@ function collector(pages = ['/about/'], extra = {}) {
   };
   const ctx = { waitUntil: (job) => jobs.push(job), passThroughOnException() {} };
   const send = async (req) => {
-    const res = await worker.fetch(req, env, ctx);
+    const res = await handler.fetch(req, env, ctx);
     await Promise.all(jobs);
     return res;
   };
@@ -455,4 +456,30 @@ test('/hit: the limiter reads CF-Connecting-IPv6 only beside a pseudo IPv4 addre
   assert.equal((await send({})).key, 'unknown');
   // CF-Connecting-IPv6 beside an ordinary IPv4 address is a forgery and is ignored
   assert.equal((await send({ 'cf-connecting-ip': '203.0.113.9', 'cf-connecting-ipv6': '2001:db8::1' })).key, '203.0.113.9');
+});
+
+test('a schema mismatch stops recording only until the migration is in', async () => {
+  // the query string loads a copy of the Worker that has not read the schema row yet
+  const { default: fresh } = await import('../src/worker/index.ts?schema-unread');
+  const c = collector(['/about/'], {}, fresh);
+  const { prepare } = c.env.STATS;
+  let schema = '1';
+  let reads = 0;
+  c.env.STATS.prepare = () => ({ ...prepare(), first: async () => (reads++, schema) });
+  const warnings = [];
+  const { warn } = console;
+  console.warn = (line) => warnings.push(line);
+  try {
+    assert.equal((await c.send(beacon('/about/'))).status, 204);
+  } finally {
+    console.warn = warn;
+  }
+  assert.deepEqual(c.stored(), []);
+  assert.deepEqual(warnings, [`stats: schema 1 is not ${SCHEMA}; not recording`]);
+  schema = SCHEMA;
+  await c.send(beacon('/about/'));
+  assert.deepEqual(c.stored(), ['/about/']);
+  // a match is kept, so later views do not read the row again
+  await c.send(beacon('/about/'));
+  assert.equal(reads, 2);
 });

@@ -56,7 +56,9 @@ interface Row {
   country: string | null;
 }
 
-let schemaOk: boolean | undefined;
+/** True once the database's schema row has matched. A mismatch is not kept,
+ *  so recording starts with the first view after the migration. */
+let schemaOk = false;
 
 export default {
   async fetch(request, env, ctx): Promise<Response> {
@@ -196,12 +198,14 @@ function record(request: Request, response: Response, env: Env): Promise<void> |
 
 async function write(db: D1Database, salt: string, row: Row, ip: string, ua: string): Promise<void> {
   try {
-    if (schemaOk === undefined) {
+    if (!schemaOk) {
       const found = await db.prepare("SELECT value FROM meta WHERE key = 'schema'").first<string>('value');
-      schemaOk = found === SCHEMA;
-      if (!schemaOk) console.warn(`stats: schema ${found ?? 'missing'} is not ${SCHEMA}; not recording`);
+      if (found !== SCHEMA) {
+        console.warn(`stats: schema ${found ?? 'missing'} is not ${SCHEMA}; not recording`);
+        return;
+      }
+      schemaOk = true;
     }
-    if (!schemaOk) return;
     const visitor = await visitorHash(salt, row.day, ip, ua);
     // A page counts once per visitor, path, and UTC day; the (kind, ts)
     // index keeps the check to today's page rows.
