@@ -771,8 +771,8 @@ section.footnotes li + li {
   .prose {
     text-align: start;
     line-height: 1.55;
-    hyphens: manual;
-    -webkit-hyphens: manual;
+    hyphens: none;
+    -webkit-hyphens: none;
   }
 }
 
