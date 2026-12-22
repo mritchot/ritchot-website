@@ -21,9 +21,10 @@
  * Honesty guards: a paragraph gets its text back from its untouched clone
  * whenever the rendered geometry disagrees with the plan (unexpected line
  * count or horizontal overflow); its elements stay in place, so focus and
- * an open sidenote sheet survive. Paragraphs at or above the initial
- * viewport are never touched, so the swap is invisible and CLS is 0 by
- * construction. Printing restores every paragraph to the baseline first.
+ * an open sidenote sheet survive. A paragraph that is not below the
+ * viewport when its turn comes is never touched, so the swap is invisible
+ * and CLS is 0 by construction. Printing restores every paragraph to the
+ * baseline first.
  */
 import { prepareWithSegments } from '@chenglou/pretext';
 import { breakParagraph, type Item, type ShyRef } from './kp';
@@ -530,10 +531,9 @@ function restore(cand: Candidate): void {
 const candidates: Candidate[] = [];
 
 function enhanceBelowViewport(): void {
-  const fold = window.innerHeight - 1;
-  const queue = candidates.filter(
-    (c) => !c.enhanced && c.p.getBoundingClientRect().top > fold,
-  );
+  const belowFold = (c: Candidate): boolean =>
+    c.p.getBoundingClientRect().top > window.innerHeight - 1;
+  const queue = candidates.filter((c) => !c.enhanced && belowFold(c));
   const idle: (cb: (d?: IdleDeadline) => void) => void =
     'requestIdleCallback' in window
       ? (cb) => requestIdleCallback(cb, { timeout: 2000 })
@@ -546,7 +546,9 @@ function enhanceBelowViewport(): void {
         idle(work);
         return;
       }
-      enhance(queue.shift()!);
+      // the reader may have scrolled to it since the queue was built
+      const c = queue.shift()!;
+      if (belowFold(c)) enhance(c);
     }
     stats.ms += performance.now() - t0;
   };

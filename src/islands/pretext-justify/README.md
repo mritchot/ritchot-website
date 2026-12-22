@@ -43,12 +43,13 @@ that ships inside the package, generalized to mixed-font rich text.
 - **Honesty guards**: the island puts a paragraph's original text back if
   the break count or any line's extent disagrees with the plan. Its links
   and sidenotes stay in place, so focus and an open sidenote survive.
-  It enhances only paragraphs below the initial viewport, so the reader
-  never sees the change and CLS stays 0. On resize, every paragraph whose
-  width or font size changed returns to the baseline at once, and the
-  others keep their breaks. The island sets the paragraphs below the
-  viewport again 150 ms after resizing stops. `beforeprint` restores the
-  baseline, and `afterprint` sets the paragraphs below the viewport again.
+  It enhances only paragraphs still below the viewport when their turn
+  comes, so the reader never sees the change and CLS stays 0. On resize,
+  every paragraph whose width or font size changed returns to the baseline
+  at once, and the others keep their breaks. The island sets the paragraphs
+  below the viewport again 150 ms after resizing stops. `beforeprint`
+  restores the baseline, and `afterprint` sets the paragraphs below the
+  viewport again.
 - **Figures check**: prose takes proportional old-style figures from the
   font itself, through the 'Source Serif 4 Text' family. Canvas
   measurement ignores `font-variant-numeric`. At mount the island measures
