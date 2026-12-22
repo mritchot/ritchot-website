@@ -24,9 +24,16 @@ function dropBackrefs(nodes: ElementContent[]): ElementContent[] {
  * inline children. A multi-block definition keeps its paragraphs, but as
  * block-styled <span>s: the copy sits inside the paragraph that carries the
  * reference, and rehype-raw (which Astro runs after this plugin) closes that
- * paragraph at any nested <p>, stranding the prose after the reference. */
+ * paragraph at any nested <p>, stranding the prose after the reference. Any
+ * other block, such as a list, would close it too, so it fails the build. Raw
+ * HTML inside a paragraph is not parsed yet, so a list in it is not caught. */
 function footnoteInline(li: Element): ElementContent[] {
   const kept = dropBackrefs(li.children);
+  for (const c of kept) {
+    if (c.type === 'text' || (isElement(c) && c.tagName === 'p')) continue;
+    const label = String(li.properties.id).replace('user-content-fn-', '');
+    throw new Error(`rehype-sidenotes: footnote "${label}" must hold paragraphs only, not a list, code, or another block`);
+  }
   const blocks = kept.filter(isElement);
   const first = blocks[0];
   if (first && first.tagName === 'p' && blocks.length === 1) {

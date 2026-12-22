@@ -83,6 +83,17 @@ test('the host paragraph survives HTML tree construction in one piece', () => {
   assert.doesNotMatch(html, /<p><\/p>/);
 });
 
+test('a definition that holds another block fails the build and names the footnote', () => {
+  // a list or code would end the host paragraph as well; code is raw HTML by
+  // now, because rehype-code-classes runs first
+  const list = el('ul', {}, [el('li', {}, [txt('One')])]);
+  for (const block of [list, { type: 'raw', value: '<pre><code>x</code></pre>' }]) {
+    const tree = fixture();
+    tree.children[1].children[0].children[1].children.push(block);
+    assert.throws(() => rehypeSidenotes()(tree), /rehype-sidenotes: footnote "2" must hold paragraphs only/);
+  }
+});
+
 test('backref arrows become up arrows, with or without a variation selector', () => {
   const tree = fixture();
   tree.children[1].children[0].children[0].children[0].children[1].children[0].value = '↩\uFE0E';
