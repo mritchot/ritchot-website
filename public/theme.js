@@ -8,12 +8,13 @@
   var KEY = 'theme';
   var root = document.documentElement;
 
-  function stored() {
+  function stored(last) {
     var t = null;
     try {
       t = localStorage.getItem(KEY);
     } catch (e) {
-      /* storage blocked: behave as system */
+      /* storage blocked: the mode last seen there, or behave as system */
+      t = last;
     }
     return t === 'light' || t === 'dark' ? t : 'system';
   }
@@ -56,9 +57,12 @@
     if (!btn) return;
     var state = btn.querySelector('.theme-state');
     var mode = stored();
+    // the mode storage held when this page last looked
+    var seen;
     function set(m, persist) {
       mode = m;
       apply(m, persist);
+      seen = stored(seen);
       state.textContent = NAME[m];
       btn.setAttribute('aria-label', label(m));
     }
@@ -67,5 +71,11 @@
     });
     set(mode, false);
     btn.style.visibility = 'visible';
+    // the Back button can restore this page as it was left, without a load:
+    // take a mode stored since, and keep one that storage refused
+    window.addEventListener('pageshow', function (e) {
+      var now = stored(seen);
+      if (e.persisted && now !== seen) set(now, false);
+    });
   });
 })();
