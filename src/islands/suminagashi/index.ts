@@ -7,7 +7,7 @@
  * absorption over the washi ground in light mode, matte screen-blend of pale
  * ink over sumi in dark — the difference between ink and neon smoke.
  *
- * Idle loop: autonomous pours every ~2–6 s, uniformly anywhere in the
+ * Idle loop: autonomous pours every 1.8–4.6 s, uniformly anywhere in the
  * field (the content panels alone carry legibility), multi-hue from live
  * tokens via a shuffle bag. Taps pour; pointer traces pour ink and impart
  * velocity; both push the scheduler back. On coarse-pointer devices the
