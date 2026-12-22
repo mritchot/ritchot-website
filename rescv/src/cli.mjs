@@ -23,14 +23,20 @@ const LIMITS = { resume: 2, letter: 1 };
 const usage =
   'usage: rescv --type <resume|letter> --in <markdown> --out <pdf> ' +
   '[--date <date>] [--contact <resume markdown>]';
+const FLAGS = new Set(['type', 'in', 'out', 'date', 'contact']);
 
+/** Each flag takes the argument after it. Anything else, such as a mistyped
+ *  flag, --flag=value, or the rest of an unquoted value, would be ignored and
+ *  the PDF would print without it. */
 export function args(argv) {
   const out = {};
   for (let i = 0; i < argv.length; i += 1) {
-    if (!argv[i].startsWith('--')) continue;
     const key = argv[i].slice(2);
+    if (!argv[i].startsWith('--') || !FLAGS.has(key)) {
+      throw new Error(`unknown argument "${argv[i]}". ${usage}`);
+    }
     const next = argv[i + 1];
-    out[key] = next && !next.startsWith('--') ? (i += 1, next) : true;
+    out[key] = next !== undefined && !next.startsWith('--') ? (i += 1, next || true) : true;
   }
   return out;
 }

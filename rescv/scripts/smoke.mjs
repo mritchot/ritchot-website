@@ -499,6 +499,10 @@ check(
 
 check('cli: a flag missing its value parses to true', args(['--type', 'resume', '--in']).in === true);
 check('cli: a flag swallowed by the next flag parses to true', args(['--date', '--contact', 'r.md']).date === true);
+check('cli: an empty value parses to true', args(['--date', '', '--out', 'l.pdf']).date === true);
+for (const argv of [['--contacts', 'r.md'], ['--date=5 May 2025'], ['-date', '5 May 2025'], ['--date', '5', 'May', '2025']]) {
+  throws(`cli: ${argv.join(' ')} refused`, () => args(argv), /^unknown argument "(--contacts|--date=5 May 2025|-date|May)"\. usage: rescv --type/);
+}
 const usageRun = spawnSync(process.execPath, ['src/cli.mjs', '--type', 'resume', '--in', 'fixtures/resume-sample.md', '--out'], {
   cwd: root,
   encoding: 'utf8',
