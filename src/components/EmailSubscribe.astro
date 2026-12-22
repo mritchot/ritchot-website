@@ -88,10 +88,14 @@ import { NEWSLETTER_ENDPOINT } from '../lib/newsletter';
       button.setAttribute('aria-busy', 'true');
       input.removeAttribute('aria-invalid');
       say('');
+      const sent = input.value;
       // the ring turns at least once, so the answer never flickers past
       const [result] = await Promise.all([send(new FormData(form)), new Promise((r) => setTimeout(r, 600))]);
 
-      if (result === 'ok') {
+      if ((result === 'ok' || result === 'fallback') && input.value !== sent) {
+        // the answer is for the address as sent; the edited one can go next
+        reset();
+      } else if (result === 'ok') {
         button.dataset.state = 'done';
         button.removeAttribute('aria-busy');
         setTimeout(() => {
