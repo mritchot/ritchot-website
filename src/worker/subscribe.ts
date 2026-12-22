@@ -77,7 +77,7 @@ const INVALID = new Set(['email_invalid', 'email_empty']);
 // Any other 400 without a code falls back.
 const COLLISION = /\balready\s+(?:exists|subscribed|a\s+subscriber|on\s+(?:the|your)\s+list)\b/i;
 const DAILY_CAP = /\bimports?\b/i;
-/** The UTC day of the last refusal for the daily cap, or '' after a creation.
+/** The UTC day of the last call refused for the daily cap, or '' after a creation.
  *  The cap counts as reached for the rest of that day. Each running copy of
  *  the Worker learns it from the answers that it gets. */
 let cappedDay = '';
@@ -173,7 +173,7 @@ async function signUp(
     return 'fallback';
   }
   const ms = Date.now() - started;
-  const result = await outcome(res);
+  const result = await outcome(res, started);
   const line = `subscribe: Buttondown answered ${res.status} in ${ms} ms`;
   if (result === 'fallback') console.warn(line);
   else console.log(line);
@@ -247,13 +247,13 @@ async function emailField(body: Uint8Array, contentType: string | null): Promise
 
 /** A cheap check that spares an API call on a typo; Buttondown validates in
  *  full. At most 254 characters, exactly one @ with text before it, a dot
- *  inside the domain, and no whitespace or control characters. */
+ *  inside the domain and no slash, and no whitespace or control characters. */
 export function isValidEmail(email: string): boolean {
   if (email.length === 0 || email.length > 254 || /[\s\p{Cc}]/u.test(email)) return false;
   const parts = email.split('@');
   if (parts.length !== 2) return false;
   const [local = '', domain = ''] = parts;
-  return local.length > 0 && domain.indexOf('.') > 0 && !domain.endsWith('.');
+  return local.length > 0 && domain.indexOf('.') > 0 && !domain.endsWith('.') && !domain.includes('/');
 }
 
 /** Maps Buttondown's answer to a result. A collision answers "ok", like a
@@ -261,7 +261,7 @@ export function isValidEmail(email: string): boolean {
  *  or spam rejection, Buttondown's own rate limits, a server error, a redirect,
  *  and anything undocumented answer "fallback", so the reader can finish on
  *  Buttondown's page, which can show its CAPTCHA. */
-export async function outcome(res: Response): Promise<Result> {
+export async function outcome(res: Response, sentAt = Date.now()): Promise<Result> {
   if (res.ok) cappedDay = '';
   if (res.status === 201) {
     await checkType(res);
@@ -291,7 +291,7 @@ export async function outcome(res: Response): Promise<Result> {
     console.warn('subscribe: Buttondown answered 400 without a code');
     if (COLLISION.test(text) && !DAILY_CAP.test(text)) return capped() ? 'fallback' : 'ok';
   }
-  if (res.status === 400 && (code === 'rate_limited' || DAILY_CAP.test(text))) cappedDay = utcDay(new Date());
+  if (res.status === 400 && (code === 'rate_limited' || DAILY_CAP.test(text))) cappedDay = utcDay(new Date(sentAt));
   // A 422 lists schema failures; one located at email_address means the
   // address fails Buttondown's pattern.
   if (res.status === 422 && Array.isArray(detail) && detail.some(atEmailField)) return 'invalid';

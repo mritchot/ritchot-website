@@ -311,6 +311,7 @@ test('isValidEmail: each rule', () => {
     'a@bco', // no dot in the domain
     'a@.co', // the dot opens the domain
     'a@b.co.', // the dot closes the domain
+    'a@x://b.co', // a slash in the domain
     'a b@c.co', // space
     'a\tb@c.co', // tab
     'a@b.co\n', // newline
@@ -451,6 +452,15 @@ test('daily cap: a refusal counts until midnight UTC', async (t) => {
   await ask('rate_limited');
   assert.equal(await ask('email_already_exists'), 'fallback');
   t.mock.timers.setTime(Date.parse('2026-12-22T00:00:00Z'));
+  assert.equal(await ask('email_already_exists'), 'ok');
+  // A refusal read after midnight belongs to the day on which the call began.
+  t.mock.timers.setTime(Date.parse('2026-12-22T23:59:59Z'));
+  const { deps } = buttondown(400, { code: 'rate_limited' });
+  const late = async (...args) => {
+    t.mock.timers.setTime(Date.parse('2026-12-23T00:00:01Z'));
+    return deps.fetch(...args);
+  };
+  assert.equal((await answer(await handleSubscribe(post(), ENV, { ...deps, fetch: late }))).result, 'fallback');
   assert.equal(await ask('email_already_exists'), 'ok');
 });
 
