@@ -182,7 +182,7 @@ export async function loadDashboard(
         ? hours(lo ?? 0, hi ?? 0, offset)
         : unit === 'day'
           ? days(cur.since ?? addDays(today, -29), cur.until ?? addDays(today, 1))
-          : months(((allRange ? first : at?.firstDay) ?? today).slice(0, 7), today.slice(0, 7)),
+          : months((first ?? today).slice(0, 7), today.slice(0, 7)),
     seedRows,
   );
 
