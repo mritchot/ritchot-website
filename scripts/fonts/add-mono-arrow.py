@@ -5,9 +5,11 @@ fell back to a system font. This copies the one glyph, its advance and its
 hinting from the full IBM Plex Mono Regular TTF of the same release. Every
 glyph already in the subset keeps its bytes. It then runs rename.py, which
 names the family Ritchot Mono. IBM reserves the name "Plex" under the OFL.
-Run it with the venv that build-serif.sh sets up from requirements.txt:
+Run it with the venv that build-serif.sh sets up from requirements.txt. That
+script deletes the venv when it ends, unless WORK names a folder to keep it in:
 
-  python scripts/fonts/add-mono-arrow.py IBMPlexMono-Regular.ttf
+  WORK=/tmp/fonts sh scripts/fonts/build-serif.sh
+  /tmp/fonts/venv/bin/python scripts/fonts/add-mono-arrow.py IBMPlexMono-Regular.ttf
 
 The source must be the release the subset came from (2.3): the script checks
 the version string and that every glyph the two files share has the same
