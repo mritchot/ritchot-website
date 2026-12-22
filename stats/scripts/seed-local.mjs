@@ -137,5 +137,5 @@ for (let i = 0; i < past.length; i += 400) {
 mkdirSync('.wrangler', { recursive: true });
 writeFileSync('.wrangler/seed.sql', `DELETE FROM views;\nDELETE FROM alerts;\n${chunks.join('\n')}\n`);
 const result = spawnSync('npx', ['wrangler', 'd1', 'execute', 'ritchot-stats', '--local', '--file', '.wrangler/seed.sql'], { stdio: 'inherit' });
-console.log(`seeded ${past.length} rows`);
+if (result.status === 0) console.log(`seeded ${past.length} rows`);
 process.exit(result.status ?? 1);
