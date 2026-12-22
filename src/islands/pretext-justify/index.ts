@@ -208,7 +208,7 @@ function buildItems(p: HTMLElement): { items: Item[]; nodes: Text[] } | string {
     // measures exactly what the browser will render.
     let parts: string[] = [];
     let seps: { kind: 'shy' | 'brk'; off: number }[] = [];
-    let pending: { kind: 'shy' | 'brk'; off: number } | null = null;
+    let pending: { kind: 'shy'; off: number } | null = null;
 
     const flushWord = (): void => {
       let text = '';
@@ -233,12 +233,8 @@ function buildItems(p: HTMLElement): { items: Item[]; nodes: Text[] } | string {
       }
       if (pending && parts.length > 0) {
         // trailing soft hyphen at the node edge is still a candidate
-        if (pending.kind === 'shy') {
-          const hw = ctx.measureText(`${text}-`).width - prev;
-          items.push({ k: 'shy', w: hw, ref: { node, off: pending.off } });
-        } else {
-          items.push({ k: 'brk', ref: { node, off: pending.off } });
-        }
+        const hw = ctx.measureText(`${text}-`).width - prev;
+        items.push({ k: 'shy', w: hw, ref: { node, off: pending.off } });
       }
       parts = [];
       seps = [];
