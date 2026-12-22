@@ -113,9 +113,9 @@ export async function handleSubscribe(
   // A coarse limit for the whole site, so posts spread over many addresses
   // still reach Buttondown at a bounded rate. Only a post that would call
   // Buttondown asks it, so posts without a valid address do not use it up.
-  const siteWide = await allows(env.SUBSCRIBE_ALL_LIMIT, ALL_KEY);
-  if (siteWide === null) return reply('fallback');
-  if (!siteWide) return reply('limited');
+  // Other clients can use it up, so a refusal, like a limiter error, sends the
+  // reader to Buttondown's page.
+  if (!(await allows(env.SUBSCRIBE_ALL_LIMIT, ALL_KEY))) return reply('fallback');
   // Every answer after the call waits for the floor, so the time to answer
   // does not show whether Buttondown created a subscriber.
   const floor = new Promise<void>((resolve) => setTimeout(resolve, deps.floorMs ?? 0));

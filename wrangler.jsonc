@@ -59,7 +59,7 @@
   //   SUBSCRIBE_ALL_LIMIT: thirty posts a minute to /api/subscribe for the
   //     whole site, one fixed key. It is checked after the per-reader limit,
   //     once the address is valid, just before the Buttondown call. A
-  //     refusal answers "limited".
+  //     refusal answers "fallback", so the form posts to Buttondown's own page.
   //   HIT_LIMIT: sixty counts a minute per reader, for page views, feed reads,
   //     and documents together, keyed the same way as SUBSCRIBE_LIMIT. Over
   //     it, /hit answers 204, as every rejected report does, and a feed or

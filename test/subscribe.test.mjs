@@ -137,13 +137,13 @@ test('limiter: allowed passes through, a missing binding allows, an error falls 
   assert.deepEqual(shared.keys, ['unknown']);
 });
 
-test('site-wide limiter: one key for every reader, asked after the per-reader limit; a refusal answers 429 limited', async () => {
+test('site-wide limiter: one key for every reader, asked after the per-reader limit; a refusal answers 503 fallback', async () => {
   const bd = buttondown();
   const all = limiter(false);
   const env = { ...ENV, SUBSCRIBE_LIMIT: limiter(true), SUBSCRIBE_ALL_LIMIT: all };
   for (const ip of [IP, '198.51.100.7', '2001:db8:1:2::9']) {
     const res = await handleSubscribe(post({ headers: { ...SAME, 'cf-connecting-ip': ip } }), env, bd.deps);
-    assert.deepEqual(await answer(res), { status: 429, result: 'limited' }, ip);
+    assert.deepEqual(await answer(res), { status: 503, result: 'fallback' }, ip);
   }
   assert.equal(new Set(all.keys).size, 1);
   assert.equal(all.keys.length, 3);
