@@ -3,15 +3,13 @@ import { formatMonth, isoMonth, urlOf, type Project } from '../lib/projects';
 
 interface Props {
   project: Project;
-  /** borderless, tighter variant for the homepage hero column */
-  compact?: boolean;
 }
 
-const { project, compact = false } = Astro.props;
+const { project } = Astro.props;
 const { title, summary, published } = project.data;
 ---
 
-<article class:list={['card', { compact }]}>
+<article>
   <p class="meta"><time datetime={isoMonth(published)}>{formatMonth(published)}</time></p>
   <h3 class="title">
     <a href={urlOf(project)}>{title}</a>
@@ -20,11 +18,6 @@ const { title, summary, published } = project.data;
 </article>
 
 <style>
-  .card {
-    border: 1px solid var(--line);
-    padding: 1.4rem 1.5rem 1.3rem;
-  }
-
   .meta {
     font-family: var(--font-mono);
     font-size: var(--text--1);
@@ -37,7 +30,7 @@ const { title, summary, published } = project.data;
 
 
   .title {
-    font-size: var(--text-1);
+    font-size: var(--text-0);
     margin-block-start: 0.55rem;
   }
 
@@ -54,22 +47,9 @@ const { title, summary, published } = project.data;
 
   .summary {
     margin-block-start: 0.55rem;
-    color: var(--ink-soft);
-    text-wrap: pretty;
-  }
-
-
-  .compact {
-    border: none;
-    padding: 0;
-  }
-
-  .compact .title {
-    font-size: var(--text-0);
-  }
-
-  .compact .summary {
     font-size: var(--text--1);
     line-height: 1.55;
+    color: var(--ink-soft);
+    text-wrap: pretty;
   }
 </style>

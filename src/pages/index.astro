@@ -12,8 +12,8 @@ const selected = await selectedProject();
 
 <Base title="Michael Ritchot" description="Michael Ritchot">
   <Hero>
-    <WritingList entries={latest} compact slot="latest" />
-    {selected && <ProjectCard project={selected} compact slot="project" />}
+    <WritingList entries={latest} slot="latest" />
+    {selected && <ProjectCard project={selected} slot="project" />}
   </Hero>
 </Base>
 
