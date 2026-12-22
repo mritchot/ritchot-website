@@ -4,7 +4,7 @@
  *  because silent loss in a submission document is the worst failure mode.
  *  Uses invented content only, so it runs anywhere without private files. */
 import '../../scripts/lib/ensure-node22.mjs';
-import { readFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
@@ -389,6 +389,30 @@ check(
   usageRun.stderr.trim().split('\n')[0],
 );
 
+// --contact replaces the letter's contact line, and nothing else goes with it
+const contactRun = async (name, first) => {
+  await mkdir(join(root, 'out'), { recursive: true });
+  await writeFile(join(root, `out/${name}.md`), `# N\n\n${first}\n\nA paragraph.\n\nBye,\nN\n`);
+  const argv = ['--type', 'letter', '--in', `out/${name}.md`, '--out', `out/${name}.pdf`, '--contact', 'fixtures/resume-sample.md'];
+  return spawnSync(process.execPath, ['src/cli.mjs', ...argv], { cwd: root, encoding: 'utf8' });
+};
+const own = '**Lisbon** | **A Subject** | [e](mailto:e@x.y) | [site](https://example.org) · Free in March';
+const replaced = await contactRun('test-contact', `${own}\n\nDear X,`);
+const replacedPdf = replaced.status === 0 ? await loadPdf('test-contact.pdf') : null;
+check(
+  'cli: --contact prints the resume contact line in place of the letter one',
+  replacedPdf !== null && linkPage(replacedPdf, 'mailto:jordan@example.org') === 1 && linkPage(replacedPdf, 'mailto:e@x.y') === 0,
+  replaced.stderr.trim().split('\n')[0],
+);
+const notes = [...replaced.stderr.matchAll(/^note: "(.*?)" /gm)].map((m) => m[1]).join(' / ');
+check('cli: --contact reports text that only the line it replaces holds', notes === 'A Subject / Free in March', notes);
+const bare = await contactRun('test-no-contact', 'Dear X,');
+check(
+  'cli: --contact does not stand in for a missing contact line',
+  bare.status === 1 && /first paragraph is not a contact line/.test(bare.stderr),
+  bare.stderr.trim().split('\n').at(-1).trim(),
+);
+
 // --- letter parsing ---------------------------------------------------------
 
 const letterMd = await readFile(join(root, 'fixtures/letter-sample.md'), 'utf8');
@@ -405,6 +429,31 @@ throws(
   () => parseLetter('# N\n\n**L** | [e](mailto:e@x.y)\n'),
   /no body found/,
 );
+const letterDoc = (first) => `# N\n\n${first}\n\nDear X,\n\nA paragraph.\n\nBye,\nN\n`;
+for (const first of [
+  'Dear X,',
+  '**Re: A Role**',
+  '**Re: A Role** | [posting](https://www.linkedin.com/jobs/view/1)',
+  '[**Re: A Role**](https://www.linkedin.com/jobs/view/1)',
+  '[**Re**: A Role](mailto:x@x.y)',
+  '**Application: A Role** | [posting](https://www.linkedin.com/jobs/view/1)',
+  'Dear [Ms. X](mailto:x@x.y),',
+  'I saw [the role](https://www.linkedin.com/jobs/view/1) last week.',
+]) {
+  throws(
+    `letter: ${JSON.stringify(first)} in place of the contact line refused`,
+    () => parseLetter(letterDoc(first)),
+    /^the letter's first paragraph is not a contact line .* A letter opens with \*\*Location\*\* \|/,
+  );
+}
+for (const first of [
+  '[e](mailto:e@x.y)',
+  '**L** | [LinkedIn](https://www.linkedin.com/in/x)',
+  '**L** (open to relocation) | [e](mailto:e@x.y) · +1 555 0100',
+  '**L** \\| [e](mailto:e@x.y)',
+]) {
+  check(`letter: contact line ${JSON.stringify(first)} accepted`, parseLetter(letterDoc(first)).body.length === 2);
+}
 throws(
   'letter: a list block is refused, not dropped',
   () => parseLetter('# N\n\n**L** | [e](mailto:e@x.y)\n\nDear X,\n\n- a bullet\n\nBye,\nN\n'),

@@ -23,6 +23,15 @@ export function formatDate(d = new Date()) {
   return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
 }
 
+/** Whether the first paragraph is the contact line, and not a salutation, a
+ *  subject, or a sentence that would vanish in its place: it has a linked
+ *  contact detail, which a job posting is not, and separators when it holds
+ *  other text. A subject may be a link, or bold in part. */
+const isContactLine = (line, items, dropped) =>
+  items.some((c) => c.url && !/\/jobs\//.test(c.url)) &&
+  !/^[[*_\s]*re[*_\s]*:/i.test(line.text) &&
+  (!dropped.length || line.tokens.some((t) => t.type !== 'strong' && t.type !== 'link' && /[|·•]/.test(t.raw)));
+
 /**
  * @param {string} md
  * @param {{date?: string}} [opts]
@@ -64,7 +73,16 @@ export function parseLetter(md, { date } = {}) {
   if (!paragraphs.length) throw new Error('no body found');
 
   // the contact line is the first paragraph, parsed exactly as the resume's is
-  const { items, extra, dropped } = parseContact(paragraphs.shift());
+  const line = paragraphs.shift();
+  const { items, extra, dropped } = parseContact(line);
+  if (!isContactLine(line, items, dropped)) {
+    throw new Error(
+      `the letter's first paragraph is not a contact line — it would be dropped from the PDF ` +
+        `silently. A letter opens with **Location** | [email](mailto:…) | [LinkedIn](url) | ` +
+        `[GitHub](url) | [site](url) under its # Name, also when --contact replaces that line.` +
+        `\n  ${line.raw.trim().slice(0, 80)}`,
+    );
+  }
   doc.contact = items;
   doc.contactExtra = extra;
   doc.contactDropped = dropped;

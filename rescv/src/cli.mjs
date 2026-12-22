@@ -39,9 +39,9 @@ const kb = (bytes) => `${(bytes / 1024).toFixed(0)} KB`;
 
 /** Links the header set aside because they are not contact details. */
 function reportExtra(extra) {
-  for (const l of extra) {
+  for (const label of new Set(extra.map((l) => l.label))) {
     console.warn(
-      `note: "${l.label}" is not a contact detail and was kept out of the header. ` +
+      `note: "${label}" is not a contact detail and was kept out of the header. ` +
         `Project links belong with the work they document — the resume's featured-project ` +
         `links line, or the body of the letter that discusses it.`,
     );
@@ -50,10 +50,20 @@ function reportExtra(extra) {
 
 /** Text in the contact line that is neither an item nor a separator. */
 function reportDropped(dropped) {
-  for (const text of dropped) {
+  for (const text of new Set(dropped)) {
     console.warn(
       `note: "${text}" in the contact line was left out of the header, which prints a bold ` +
         `location and links only. Put it inside the bold location, or remove it.`,
+    );
+  }
+}
+
+/** Bold text of the letter's own contact line that --contact replaces. */
+function reportReplaced(items) {
+  for (const { label } of items) {
+    console.warn(
+      `note: "${label}" in the contact line was left out of the header, which --contact takes ` +
+        `from the resume. A subject goes in a paragraph of its own below that line.`,
     );
   }
 }
@@ -116,9 +126,12 @@ async function main() {
   // carries the same contact line without depending on both files agreeing
   if (contact) {
     const { items, extra, dropped } = contactFromMarkdown(await readFile(contact, 'utf8'));
+    // the letter's own line is replaced, so what it held beside contact details
+    // is reported too, unless the new one prints it
+    reportReplaced(doc.contact.filter((c) => !c.url && !items.some((i) => i.label === c.label)));
     doc.contact = items;
-    doc.contactExtra = extra;
-    doc.contactDropped = dropped;
+    doc.contactExtra = [...doc.contactExtra.filter((l) => !items.some((i) => i.url === l.url)), ...extra];
+    doc.contactDropped.push(...dropped);
   }
 
   reportExtra(doc.contactExtra);
