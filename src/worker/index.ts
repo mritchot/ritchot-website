@@ -31,7 +31,7 @@ import {
   type Kind,
 } from './lib.ts';
 import { SCHEMA } from './schema.ts';
-import { handleSubscribe, limitKey, readerAddress } from './subscribe.ts';
+import { allows, handleSubscribe, limitKey, readerAddress } from './subscribe.ts';
 
 interface Env {
   ASSETS: Fetcher;
@@ -191,7 +191,12 @@ function record(request: Request, response: Response, env: Env): Promise<void> |
     country: typeof cf?.country === 'string' ? cf.country : null,
   };
   const ip = request.headers.get('cf-connecting-ip') ?? '';
-  return write(env.STATS, env.VISITOR_SALT, row, ip, ua ?? '');
+  const { STATS, VISITOR_SALT } = env;
+  // The per-reader limit that /hit uses, asked in the background, so the file
+  // never waits for it. A refusal or a limiter error skips only the count.
+  return allows(env.HIT_LIMIT, limitKey(readerAddress(request.headers))).then((ok) =>
+    ok ? write(STATS, VISITOR_SALT, row, ip, ua ?? '') : undefined,
+  );
 }
 
 async function write(db: D1Database, salt: string, row: Row, ip: string, ua: string): Promise<void> {

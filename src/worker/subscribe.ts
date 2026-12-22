@@ -157,7 +157,7 @@ function reply(result: Result, status = STATUS[result], extra: Record<string, st
 
 /** Asks a rate-limit binding about a key: true to go on, false when it
  *  refuses, null when the binding fails. A missing binding allows. */
-async function allows(limiter: RateLimit | undefined, key: string): Promise<boolean | null> {
+export async function allows(limiter: RateLimit | undefined, key: string): Promise<boolean | null> {
   if (!limiter) return true;
   try {
     return (await limiter.limit({ key })).success;

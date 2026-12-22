@@ -258,6 +258,8 @@ test('normalizePath caps at 512 characters; utcDay is the UTC calendar day', () 
 });
 
 const SITE = 'https://ritchot.me';
+/** What a browser sends when a reader opens a page or a document. */
+const READER = { 'user-agent': FIREFOX, 'accept-language': 'en', 'sec-fetch-dest': 'document' };
 
 /** Paths the assets answer with a 307 to the page, as their trailing-slash
  *  handling does. */
@@ -309,6 +311,8 @@ function beacon(path, headers = {}, body = new URLSearchParams({ p: path, r: '' 
   });
 }
 
+const get = (path, headers = {}) => new Request(`${SITE}${path}`, { headers: { ...READER, ...headers } });
+
 test('/hit: a site path counts only when it is its own resolution on the site origin', async () => {
   const c = collector();
   for (const path of ['/X/../about/', '/./about/', '/\\evil.example/about/', '/x/%2e%2e/about/', '/\\[bad/']) {
@@ -326,10 +330,9 @@ test('/hit: a site path counts only when it is its own resolution on the site or
 
 test('a page view, a feed read and a download that carry the own-visit cookie are served and not counted', async () => {
   const c = collector(['/about/', '/feed.xml', '/resume.pdf']);
-  const reader = { 'user-agent': FIREFOX, 'accept-language': 'en', 'sec-fetch-dest': 'document' };
   const visit = async (headers) => {
     assert.equal((await c.send(beacon('/about/', headers))).status, 204);
-    for (const path of ['/feed.xml', '/resume.pdf']) assert.equal((await c.send(new Request(`${SITE}${path}`, { headers: { ...reader, ...headers } }))).status, 200, path);
+    for (const path of ['/feed.xml', '/resume.pdf']) assert.equal((await c.send(get(path, headers))).status, 200, path);
   };
   await visit({ cookie: 'a=b; own_visit=1' });
   assert.deepEqual(c.stored(), []);
@@ -456,6 +459,24 @@ test('/hit: the limiter reads CF-Connecting-IPv6 only beside a pseudo IPv4 addre
   assert.equal((await send({})).key, 'unknown');
   // CF-Connecting-IPv6 beside an ordinary IPv4 address is a forgery and is ignored
   assert.equal((await send({ 'cf-connecting-ip': '203.0.113.9', 'cf-connecting-ipv6': '2001:db8::1' })).key, '203.0.113.9');
+});
+
+test('a feed read and a download ask the per-reader limit; over it they are served and not counted', async () => {
+  const paths = ['/feed.xml', '/resume.pdf'];
+  for (const [success, stored] of [[true, paths], [false, []], [new Error('binding failed'), []]]) {
+    const lim = limiter(success);
+    const c = collector(['/about/', ...paths], { HIT_LIMIT: lim });
+    for (const path of paths) assert.equal((await c.send(get(path, { 'cf-connecting-ip': '2001:db8:1:2::9' }))).status, 200, path);
+    assert.deepEqual(lim.keys, Array(2).fill('2001:db8:1:2::/64'));
+    assert.deepEqual(c.stored(), stored);
+    // a request that is not counted does not ask
+    await c.send(get('/about/'));
+    await c.send(get('/resume.pdf', { 'user-agent': 'curl/8.7.1' }));
+    assert.equal(lim.keys.length, 2);
+  }
+  // the file never waits for the limiter
+  const stuck = collector(paths, { HIT_LIMIT: { limit: () => new Promise(() => {}) } });
+  assert.equal((await worker.fetch(get('/resume.pdf'), stuck.env, { waitUntil() {} })).status, 200);
 });
 
 test('a schema mismatch stops recording only until the migration is in', async () => {
