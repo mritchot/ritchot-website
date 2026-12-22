@@ -25,10 +25,11 @@ export function formatDate(d = new Date()) {
 
 /** Whether the first paragraph is the contact line, and not a salutation, a
  *  subject, or a sentence that would vanish in its place: it has a linked
- *  contact detail, which a job posting is not, and separators when it holds
- *  other text. A subject may be a link, or bold in part. */
+ *  contact detail, no job posting, and separators when it holds other text. A
+ *  subject may be a link, or bold in part. */
 const isContactLine = (line, items, dropped) =>
-  items.some((c) => c.url && !/\/jobs\//.test(c.url)) &&
+  items.some((c) => c.url) &&
+  !items.some((c) => /\/jobs\//.test(c.url ?? '')) &&
   !/^[[*_\s]*re[*_\s]*:/i.test(line.text) &&
   (!dropped.length || line.tokens.some((t) => t.type !== 'strong' && t.type !== 'link' && /[|·•]/.test(t.raw)));
 

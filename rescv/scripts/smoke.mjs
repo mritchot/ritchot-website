@@ -530,6 +530,12 @@ check(
 );
 const notes = [...replaced.stderr.matchAll(/^note: "(.*?)" /gm)].map((m) => m[1]).join(' / ');
 check('cli: --contact reports text that only the line it replaces holds', notes === 'A Subject / Free in March', notes);
+const plain = await contactRun('test-contact', 'Lisbon | [e](mailto:e@x.y)\n\nDear X,');
+check(
+  'cli: --contact reports no text that its own line prints',
+  plain.status === 0 && !/^note:/m.test(plain.stderr),
+  plain.stderr.trim().split('\n')[0],
+);
 const bare = await contactRun('test-no-contact', 'Dear X,');
 check(
   'cli: --contact does not stand in for a missing contact line',
@@ -561,6 +567,7 @@ for (const first of [
   '[**Re: A Role**](https://www.linkedin.com/jobs/view/1)',
   '[**Re**: A Role](mailto:x@x.y)',
   '**Application: A Role** | [posting](https://www.linkedin.com/jobs/view/1)',
+  '[**Application: A Role**](https://www.linkedin.com/jobs/view/1) | [apply](mailto:x@x.y)',
   'Dear [Ms. X](mailto:x@x.y),',
   'I saw [the role](https://www.linkedin.com/jobs/view/1) last week.',
 ]) {

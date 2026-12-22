@@ -137,7 +137,7 @@ async function main() {
     reportReplaced(doc.contact.filter((c) => !c.url && !items.some((i) => i.label === c.label)));
     doc.contact = items;
     doc.contactExtra = [...doc.contactExtra.filter((l) => !items.some((i) => i.url === l.url)), ...extra];
-    doc.contactDropped.push(...dropped);
+    doc.contactDropped = [...doc.contactDropped.filter((text) => !items.some((i) => i.label === text)), ...dropped];
   }
 
   reportExtra(doc.contactExtra);
