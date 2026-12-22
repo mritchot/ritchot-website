@@ -55,10 +55,22 @@
 
   /* mobile scrolls naturally: full-bleed out of main's padded column,
      full-viewport field, natural growth */
+  @media screen and (max-width: 760px) {
+    /* main's own limit is narrower than the window at a small text size */
+    :global(main#main) {
+      max-width: none;
+    }
+
+    /* undoes main's side padding, which print does not have. Not 100vw:
+       that counts a scrollbar's width, and the page scrolls sideways. */
+    .hero {
+      width: auto;
+      margin-inline: -1.25rem;
+    }
+  }
+
   @media (max-width: 760px) {
     .hero {
-      width: 100vw;
-      margin-inline: calc(50% - 50vw);
       margin-block-start: -2.5rem;
       min-height: calc(100svh - 3.65rem);
       height: auto;
