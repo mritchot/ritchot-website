@@ -51,17 +51,21 @@ async function derive() {
     .filter((f) => f.endsWith('.md'))
     .sort();
 
-  const [home, about, subscribe, resumePage, resumeYaml, ...projectDays] =
+  const [home, hero, about, subscribe, resumePage, resumeYaml, hub, ...projectDays] =
     await Promise.all([
       dayOf('src/pages/index.astro'),
+      dayOf('src/components/Hero.astro'),
       dayOf('src/pages/about.astro'),
       dayOf('src/pages/subscribe.astro'),
       dayOf('src/pages/resume.astro'),
       dayOf('src/data/resume.yaml'),
+      dayOf('src/data/ai-literacy-hub.ts'),
       ...projectFiles.map((file) => dayOf(`src/content/projects/${file}`)),
     ]);
 
-  set('/', home);
+  // The homepage also renders the hero and one project, and a new weight in any
+  // project file can change which one. astro.config.ts adds the newest writing.
+  set('/', newest([home, hero, ...projectDays]));
   set('/about/', about);
   set('/subscribe/', subscribe);
   // /resume/ renders src/data/resume.yaml through the page: either can change it.
@@ -70,7 +74,9 @@ async function derive() {
   // Projects were authored in this repo, so git is the honest signal for them —
   // unlike the writing archive, which predates the repo and uses frontmatter.
   projectFiles.forEach((file, i) => {
-    set(`/projects/${file.replace(/\.md$/, '')}/`, projectDays[i]);
+    // The AI literacy page also renders src/data/ai-literacy-hub.ts.
+    const days = file === 'ai-literacy-platform.md' ? [projectDays[i], hub] : [projectDays[i]];
+    set(`/projects/${file.replace(/\.md$/, '')}/`, newest(days));
   });
   set('/projects/', newest(projectDays));
 

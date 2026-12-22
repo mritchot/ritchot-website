@@ -83,6 +83,9 @@ for (const [route, day] of Object.entries(
   record(route, day);
 }
 
+// The homepage lists the latest posts too, so it moves when the writing does.
+record('/', newest([lastmod.get('/'), lastmod.get('/writing/')]));
+
 export default defineConfig({
   site: 'https://ritchot.me',
   output: 'static',
