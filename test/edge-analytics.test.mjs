@@ -13,7 +13,7 @@ import {
   isNavigation,
   isPrefetch,
   isStaleChrome,
-  chromeMajorOn,
+  chromeAge,
   normalizePath,
   parseHit,
   referrerHost,
@@ -180,11 +180,21 @@ test('isHosting: cloud and hosting networks yes, home, mobile, and relay network
   assert.equal(isHosting(42), false);
 });
 
-test('chromeMajorOn: anchored at Chrome 133, one release per 30 days', () => {
-  assert.equal(chromeMajorOn(new Date('2025-02-04T00:00:00Z')), 133);
-  assert.equal(chromeMajorOn(new Date('2025-03-05T23:59:59Z')), 133);
-  assert.equal(chromeMajorOn(new Date('2025-03-06T00:00:00Z')), 134);
-  assert.equal(chromeMajorOn(new Date('2026-10-09T00:00:00Z')), 153);
+test('chromeAge: anchored at Chrome 153, 14 days per release after it and 28 before', () => {
+  const on = (day) => new Date(`${day}T00:00:00Z`);
+  assert.equal(chromeAge(153, on('2026-09-08')), 0);
+  assert.equal(chromeAge(155, on('2026-10-06')), 0);
+  assert.equal(chromeAge(155, on('2026-10-09')), 3);
+  assert.equal(chromeAge(151, on('2026-09-08')), 56);
+});
+
+test('isStaleChrome: every version passes for ten months after its release, and none for a year', () => {
+  // stable dates from Chrome's schedule, on both sides of 153 and of the year-end pauses
+  const released = { 143: '2025-12-02', 144: '2026-01-13', 146: '2026-03-10', 152: '2026-08-25', 153: '2026-09-08', 159: '2026-12-08', 160: '2027-01-05', 172: '2027-06-22' };
+  for (const [major, day] of Object.entries(released)) {
+    const stale = (days) => isStaleChrome(CHROME.replace('/140.', `/${major}.`), new Date(Date.parse(day) + days * 86400000));
+    assert.deepEqual([0, 306, 365].map(stale), [false, false, true], `Chrome ${major}`);
+  }
 });
 
 test('isStaleChrome: an old pinned Chrome yes; current Chrome and lagging Chromium browsers no', () => {
@@ -209,7 +219,7 @@ test('isStaleChrome: real user agents answer as the unbounded pattern did, and a
   const before = (ua, now) => {
     const m = /Chrome\/(\d+)[\d.]* (?:Mobile )?Safari\/537\.36$/.exec(ua);
     if (!m || /SamsungBrowser|UCBrowser|QQBrowser|MiuiBrowser|HuaweiBrowser|YaBrowser|; wv\)/.test(ua)) return false;
-    return Number(m[1]) < chromeMajorOn(now) - 10;
+    return chromeAge(Number(m[1]), now) > 330;
   };
   const at = new Date('2026-10-09T00:00:00Z');
   const WEBKIT = 'AppleWebKit/537.36 (KHTML, like Gecko)';

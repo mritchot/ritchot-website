@@ -98,20 +98,23 @@ export function isNavigation(headers: Headers, ua: string): boolean {
   return !/Chrome\/|Firefox\//.test(ua);
 }
 
-/** Estimated Google Chrome major version on a date. Chrome 133 shipped on
- *  4 February 2025 and a new major follows about every four weeks; counting
- *  30 days per release keeps the estimate at or a little below the real one. */
-export function chromeMajorOn(date: Date): number {
-  return 133 + Math.floor((date.valueOf() - Date.UTC(2025, 1, 4)) / (30 * 86400000));
+/** Estimated age in days of a Google Chrome major version. Chrome 153 came
+ *  out on 8 September 2026; each release after it takes 14 days, and each one
+ *  before it took 28. Chrome pauses at the end of each year, which this leaves
+ *  out, so a version is up to 21 days younger than this says, and more after
+ *  each later winter. By September 2028 the count has to start from a later
+ *  release. */
+export function chromeAge(major: number, now: Date): number {
+  return (now.valueOf() - Date.UTC(2026, 8, 8)) / 86400000 - (major - 153) * (major < 153 ? 28 : 14);
 }
 
-/** Releases a Chrome user agent may trail the estimate before it counts as
- *  stale: about ten months. */
-const STALE_LAG = 10;
+/** The estimated age in days past which a Chrome version is stale: ten
+ *  months, and the 21 days by which the estimate can be high. */
+const STALE_DAYS = 330;
 
 /** Whether a Google Chrome user agent, desktop or Android, claims a version
- *  more than STALE_LAG releases old. Chrome updates itself, so readers that
- *  far behind are rare; scrapers that pin an old user-agent string are not.
+ *  older than STALE_DAYS. Chrome updates itself, so readers that far behind
+ *  are rare; scrapers that pin an old user-agent string are not.
  *  The pattern ends at "Safari/537.36", which leaves out Edge and Opera, and
  *  the Chromium browsers that trail Chrome's releases are skipped by name.
  *  Its version parts have fixed bounds, so a long run of digits costs linear
@@ -119,7 +122,7 @@ const STALE_LAG = 10;
 export function isStaleChrome(ua: string, now: Date): boolean {
   const m = /Chrome\/(\d{1,4})(?:\.\d{1,6}){0,4} (?:Mobile )?Safari\/537\.36$/.exec(ua);
   if (!m || /SamsungBrowser|UCBrowser|QQBrowser|MiuiBrowser|HuaweiBrowser|YaBrowser|; wv\)/.test(ua)) return false;
-  return Number(m[1]) < chromeMajorOn(now) - STALE_LAG;
+  return chromeAge(Number(m[1]), now) > STALE_DAYS;
 }
 
 /** The path and referrer a page's beacon posts to /hit, or null when the
