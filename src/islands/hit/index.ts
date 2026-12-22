@@ -4,8 +4,9 @@
  *  the scroll position fires them with nobody there. Events a script
  *  dispatches are ignored for the same reason.
  *  Browsers driven by automation declare navigator.webdriver and are
- *  skipped. Sends the path and the external referrer, nothing else; sets no
- *  cookie and stores nothing. */
+ *  skipped. Sends the path and document.referrer, nothing else, and the
+ *  collector keeps only the host of an external referrer. Sets no cookie and
+ *  stores nothing. */
 const EVENTS = ['pointermove', 'pointerdown', 'wheel', 'keydown', 'touchstart'] as const;
 
 export default function hit(): void {
