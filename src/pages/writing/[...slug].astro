@@ -41,7 +41,7 @@ const tocHeadings = headings.filter(
 );
 const showToc = tocHeadings.length >= 3;
 // the summary counts every entry the contents list shows
-const sections = `${tocHeadings.length} ${tocHeadings.length === 1 ? 'section' : 'sections'}`;
+const sections = `${tocHeadings.length} sections`;
 const { date, updated, type } = entry.data;
 
 const canonical = new URL(Astro.url.pathname, Astro.site);

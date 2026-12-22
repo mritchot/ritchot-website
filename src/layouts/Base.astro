@@ -6,7 +6,6 @@ import Footer from '../components/Footer.astro';
 interface Props {
   title: string;
   description?: string;
-  noindex?: boolean;
   ogType?: 'website' | 'article';
   ogImage?: string;
   /** ISO 8601; emitted as article:published_time on article pages. */
@@ -21,7 +20,6 @@ interface Props {
 const {
   title,
   description,
-  noindex = false,
   ogType = 'website',
   ogImage = '/og/default.png',
   publishedTime,
@@ -56,7 +54,6 @@ const structuredData = [personLd, ...jsonLd];
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     {description && <meta name="description" content={description} />}
     <link rel="canonical" href={canonical.href} />
-    {noindex && <meta name="robots" content="noindex" />}
     <link rel="alternate" type="application/rss+xml" title="ritchot.me" href="/feed.xml" />
     <link rel="alternate" type="application/atom+xml" title="ritchot.me (Atom)" href="/atom.xml" />
     <meta property="og:site_name" content="ritchot.me" />

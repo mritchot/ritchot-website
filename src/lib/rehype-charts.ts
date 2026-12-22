@@ -243,7 +243,7 @@ function narrow(spec: ChartSpec): Element {
   ]);
 }
 
-export function chartFigure(spec: ChartSpec, img: Element, caption?: Element): Element {
+function chartFigure(spec: ChartSpec, img: Element, caption?: Element): Element {
   const src = String(img.properties.src);
   const alt = typeof img.properties.alt === 'string' ? img.properties.alt : '';
   const rows = spec.rows;
