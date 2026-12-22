@@ -22,9 +22,11 @@ const mark =
 const path = Astro.url.pathname;
 // Normalized so the comparisons hold whichever form `href` takes; without it a
 // slashed href compares against a double slash and nested routes never match.
-const isCurrent = (href: string) => {
+// 'page' is the section's own page; a page under it gets 'true'.
+const current = (href: string) => {
   const base = href.replace(/\/$/, '');
-  return path === base || path.startsWith(`${base}/`);
+  if (path.replace(/\/$/, '') === base) return 'page';
+  return path.startsWith(`${base}/`) ? 'true' : undefined;
 };
 ---
 
@@ -41,7 +43,7 @@ const isCurrent = (href: string) => {
       {
         nav.map(({ href, label }) => (
           <li>
-            <a href={href} aria-current={isCurrent(href) ? 'page' : undefined}>
+            <a href={href} aria-current={current(href)}>
               {label}
             </a>
           </li>
@@ -140,12 +142,12 @@ const isCurrent = (href: string) => {
   }
 
   .sections a:hover,
-  .sections a[aria-current='page'] {
+  .sections a[aria-current] {
     color: var(--ink);
   }
 
-  /* current page: a small indigo square under the label */
-  .sections a[aria-current='page']::after {
+  /* current section: a small indigo square under the label */
+  .sections a[aria-current]::after {
     content: '';
     position: absolute;
     inset-inline-start: 50%;
@@ -229,7 +231,7 @@ const isCurrent = (href: string) => {
       padding-block: 0.75rem;
     }
 
-    .sections a[aria-current='page']::after {
+    .sections a[aria-current]::after {
       inset-block-end: 0.35rem;
     }
 
