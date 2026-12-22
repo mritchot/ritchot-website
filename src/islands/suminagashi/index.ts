@@ -405,6 +405,9 @@ export function mountSuminagashi(host: HTMLElement): void {
     canvas.height = Math.round(height * dpr);
     aspect = width / Math.max(height, 1);
     buildGlyphs(dpr);
+    // a new size clears the canvas to opaque black, and the observer runs
+    // after the frame's draw, so draw again before the frame paints
+    compositeNow();
   }
 
   // --- glyphs: the ramp drawn once into a texture, one cell per symbol, at
@@ -727,7 +730,7 @@ export function mountSuminagashi(host: HTMLElement): void {
   });
   io.observe(host);
 
-  new ResizeObserver(() => resize()).observe(host);
+  new ResizeObserver(() => { if (!dead) resize(); }).observe(host);
 
   function refreshPalette(): void {
     if (dead) return;
