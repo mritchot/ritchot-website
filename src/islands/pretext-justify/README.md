@@ -62,7 +62,7 @@ that ships inside the package, generalized to mixed-font rich text.
 - full corpus × {1280px, 600px}: 390 paragraphs enhanced, 0 reverts,
   2,384 justified lines, right-edge residue avg 0.40px / max 0.66px,
   0 overfull
-- enhancement pass ≤ 42ms per page, idle-chunked
+- enhancement pass ≤ 125ms per page, summed over its idle chunks
 - selection/copy: real text nodes; copied text carries line breaks at line
   ends, zero soft hyphens, zero hyphen artifacts
 - `?kp=0` disables the island (debug); `Intl.Segmenter` + canvas gated;

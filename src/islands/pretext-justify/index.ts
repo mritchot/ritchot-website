@@ -543,6 +543,7 @@ function enhanceBelowViewport(): void {
     const t0 = performance.now();
     while (queue.length) {
       if (deadline && deadline.timeRemaining() < 6 && performance.now() - t0 > 4) {
+        stats.ms += performance.now() - t0;
         idle(work);
         return;
       }
