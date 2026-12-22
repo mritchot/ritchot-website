@@ -6,9 +6,10 @@ const ext = { target: '_blank', rel: 'noopener noreferrer' } as const;
 const personLd = {
   '@context': 'https://schema.org',
   '@type': 'Person',
+  '@id': new URL('/#person', Astro.site).href,
   name: 'Michael Ritchot',
   email: 'mailto:michael@ritchot.me',
-  url: new URL('/about/', Astro.site).href,
+  url: Astro.site?.href,
   sameAs: [
     'https://www.linkedin.com/in/mritchot',
     'https://github.com/mritchot',

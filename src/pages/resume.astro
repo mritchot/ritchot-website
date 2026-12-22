@@ -73,9 +73,10 @@ const sections = [
 const personLd = {
   '@context': 'https://schema.org',
   '@type': 'Person',
+  '@id': new URL('/#person', Astro.site).href,
   name,
   email: `mailto:${contact.email}`,
-  url: new URL('/resume/', Astro.site).href,
+  url: Astro.site?.href,
   sameAs: [contact.linkedin, contact.github],
 };
 ---

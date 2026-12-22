@@ -52,7 +52,12 @@ const articleLd = {
   description: entry.data.summary,
   datePublished: entry.data.date.toISOString(),
   dateModified: (entry.data.updated ?? entry.data.date).toISOString(),
-  author: { '@type': 'Person', name: 'Michael Ritchot', url: Astro.site?.href },
+  author: {
+    '@type': 'Person',
+    '@id': new URL('/#person', Astro.site).href,
+    name: 'Michael Ritchot',
+    url: Astro.site?.href,
+  },
   mainEntityOfPage: canonical.href,
 };
 ---

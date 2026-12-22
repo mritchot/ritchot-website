@@ -36,6 +36,7 @@ const ogImageUrl = new URL(ogImage, Astro.site);
 const personLd = {
   '@context': 'https://schema.org',
   '@type': 'Person',
+  '@id': new URL('/#person', Astro.site).href,
   name: 'Michael Ritchot',
   url: Astro.site?.href,
 };

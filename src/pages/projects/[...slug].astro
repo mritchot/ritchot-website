@@ -29,7 +29,12 @@ const projectLd = {
   name: title,
   description: summary,
   datePublished: isoMonth(published),
-  author: { '@type': 'Person', name: 'Michael Ritchot', url: Astro.site?.href },
+  author: {
+    '@type': 'Person',
+    '@id': new URL('/#person', Astro.site).href,
+    name: 'Michael Ritchot',
+    url: Astro.site?.href,
+  },
   ...(links.live ? { url: links.live } : {}),
   mainEntityOfPage: canonical.href,
 };
