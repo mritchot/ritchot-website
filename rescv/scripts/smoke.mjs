@@ -163,6 +163,50 @@ throws(
   /^no meta line in the "Name" education entry .* one \*\*School\*\* \| Location \| Year line/,
 );
 
+// the headings and the last two meta fields print as typed, so markdown there would show
+const roleOf = (title) => parseResume(`${head}\n## Experience\n\n### ${title}\n\n**Org** | 2020 | City\n`).experience[0];
+const metaOf = (meta) => parseResume(entryDoc('Experience', meta)).experience[0];
+for (const title of [
+  '**Role**',
+  '[**Role**](https://example.org/r)',
+  '[A](https://example.org/a) / [B](https://example.org/b)',
+  '[Role](https://example.org/r_(x))',
+  'Role \\& Lead',
+  'A*B \\& C*D',
+  'Role &amp; Lead',
+  '&Eacute;cole Lead',
+  'Dev*Ops* Lead',
+]) {
+  throws(`resume: heading ${JSON.stringify(title)} refused`, () => roleOf(title), /^malformed heading "### .* markdown would print as raw characters\. .* ### \[Title\]\(url\)\.$/);
+}
+throws('resume: markdown in the name refused', () => parseResume('# **N**\n'), /^malformed heading "# \*\*N\*\*" .* Write it as # Name,/);
+throws(
+  'resume: markdown in the Featured Project title refused',
+  () => parseResume(`${head}\n## Featured Project — *P*\n`),
+  /^malformed heading "## Featured Project — \*P\*" .* Write it as ## Featured Project — Title,/,
+);
+for (const meta of [
+  '**Org** (Division) | 2020 | City',
+  '**Org** | *2020* | City',
+  '**Org** | 2020 | [City](https://example.org/c)',
+  '**Org** | 2020 | City**',
+  '*Org | 2020 | City*',
+]) {
+  throws(`resume: meta line ${JSON.stringify(meta)} refused`, () => metaOf(meta), /^malformed meta line in the "Name" experience entry .* bold around all of the first field/);
+}
+throws(
+  'resume: a partly bold certification group refused',
+  () => parseResume(certDoc('**Group** (2024)\n\n- **A** — X • 2024')),
+  /^malformed group line in the Certifications section .* Write it as \*\*Group\*\*, with bold around all of it\./,
+);
+for (const text of ['M*A*S*H (M*A*S*H Unit)', 'A*A*, A*STAR, 5*', 'R&D; S&OP; Q&A', 'Dev [Contract] <Remote>', 'C* and D*']) {
+  check(`resume: plain text ${JSON.stringify(text)} prints as typed`, roleOf(text).title === text && metaOf(`**Org** | 2020 | ${text}`).location === text);
+}
+check(
+  'resume: a linked organization keeps its link',
+  metaOf('[**Org**](https://example.org/o) | 2020 | City').org === '<a href="https://example.org/o"><strong>Org</strong></a>',
+);
+
 const featuredLinks = (line) => parseResume(`${head}\n## Featured Project — P\n\n- a bullet\n\n${line}\n`).featured.links;
 throws(
   'resume: Featured Project prose beside a link refused',

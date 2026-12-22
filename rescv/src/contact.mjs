@@ -18,6 +18,7 @@
 
 import { marked } from 'marked';
 import { esc, escAttr } from './esc.mjs';
+import { hasMarkdown } from './inline.mjs';
 import { allowedHref, trimHref } from './links.mjs';
 
 /**
@@ -34,6 +35,12 @@ export function parseName(heading, name) {
     throw new Error(
       `a second level-one heading, "# ${text}" — it would replace the name "${name}" in the PDF ` +
         `silently. Keep one # Name heading, at the top.`,
+    );
+  }
+  if (hasMarkdown(text)) {
+    throw new Error(
+      `malformed heading "# ${text}" — its markdown would print as raw characters. ` +
+        `Write it as # Name, in plain text.`,
     );
   }
   return text;

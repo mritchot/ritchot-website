@@ -17,13 +17,16 @@
  * location; education runs school, location, year. That asymmetry is in the
  * source documents, not an oversight here.
  *
- * Links are optional everywhere. A name may be written as [**Name**](url) and
- * the URL will be carried through to the PDF as a clickable annotation.
+ * Links are optional, and a URL is carried through to the PDF as a clickable
+ * annotation. An organization, a school, a credential, or a group may be
+ * written as [**Name**](url), and a ### heading as [Title](url). The headings
+ * and the last two fields of a meta line print as typed, so other markdown in
+ * them is refused.
  */
 import { marked } from 'marked';
 import { parseContact, parseName } from './contact.mjs';
 import { trimHref } from './links.mjs';
-import { inline } from './inline.mjs';
+import { hasMarkdown, inline, LEFTOVER } from './inline.mjs';
 
 const SECTIONS = [
   [/^summary/i, 'summary'],
@@ -36,24 +39,41 @@ const SECTIONS = [
 
 const strip = (s) => s.replace(/^\*\*|\*\*$/g, '').trim();
 
+/** A name that prints bold, as HTML, or '' when only a part of it is bold in
+ *  the source: strip() then leaves a marker behind, and it would print. */
+function boldName(s) {
+  const html = inline(strip(s));
+  return LEFTOVER.test(html.replace(/<[^>]*>/g, '')) ? '' : html;
+}
+
 /** Splits a pipe-delimited meta line, ignoring pipes inside link targets. */
-const fields = (s) => s.split(/\|(?![^(]*\))/).map((p) => p.trim());
+const BAR = /\|(?![^(]*\))/;
+const fields = (s) => s.split(BAR).map((p) => p.trim());
 
 /** The line under each entry's heading. */
 const META = { experience: '**Org** | Period | Location', education: '**School** | Location | Year' };
 
-/** The three fields of a meta line. A fourth would vanish from the PDF, and a
- *  missing one would leave a bare separator there. A closing pipe adds none. */
+/** The three fields of a meta line, the first as HTML. A fourth would vanish
+ *  from the PDF, and a missing one would leave a bare separator there. A closing
+ *  pipe adds none. */
 function metaFields(t, section, name) {
+  const malformed = (why) => new Error(`malformed meta line in the "${name}" ${section} entry — ${why}\n  ${t.text}`);
   const parts = fields(t.text.replace(/\|\s*$/, ''));
   if (parts.length !== 3 || parts.includes('')) {
-    throw new Error(
-      `malformed meta line in the "${name}" ${section} entry — it takes three fields, ` +
-        `${META[section]}, with text in each. A fourth would be dropped from the PDF silently.` +
-        `\n  ${t.text}`,
+    throw malformed(
+      `it takes three fields, ${META[section]}, with text in each. A fourth would be dropped ` +
+        `from the PDF silently.`,
     );
   }
-  return parts;
+  const [first, second, third] = parts;
+  const html = boldName(first);
+  if (!html || hasMarkdown(t.text, `${second} ${third}`, t.text.search(BAR))) {
+    throw malformed(
+      `its markdown would print as raw characters. The line is ${META[section]}, with bold ` +
+        `around all of the first field and plain text in the other two.`,
+    );
+  }
+  return [html, second, third];
 }
 
 /** Where a block sits and what that place carries, for the refusal below. */
@@ -171,6 +191,12 @@ export function parseResume(md) {
               `other text would be dropped from the PDF silently. Write it as ## Featured Project — Title.`,
           );
         }
+        if (hasMarkdown(t.text, title)) {
+          throw new Error(
+            `malformed heading "## ${t.text.trim()}" — its markdown would print as raw characters. ` +
+              `Write it as ## Featured Project — Title, in plain text.`,
+          );
+        }
         doc.featured = { title, links: [], bullets: [] };
       }
       continue;
@@ -186,6 +212,14 @@ export function parseResume(md) {
         doc.education.push(entry);
       } else {
         throw unsupported(t, section);
+      }
+      // one link may wrap the heading, and the text prints as typed with or without it
+      const wrapped = url && t.tokens.length === 1 && t.tokens[0].type === 'link';
+      if (hasMarkdown(wrapped ? text : t.text, text)) {
+        throw new Error(
+          `malformed heading "### ${t.text.trim()}" — its markdown would print as raw characters. ` +
+            `Write plain text, or one link around plain text, with no parenthesis in the url: ### [Title](url).`,
+        );
       }
       continue;
     }
@@ -238,7 +272,7 @@ export function parseResume(md) {
         }
         metaSeen.add(entry);
         const [org, period, location] = metaFields(t, section, entry.title);
-        Object.assign(entry, { org: inline(strip(org)), period, location });
+        Object.assign(entry, { org, period, location });
       } else if (section === 'education' && entry) {
         if (metaSeen.has(entry)) {
           throw new Error(
@@ -248,9 +282,16 @@ export function parseResume(md) {
         }
         metaSeen.add(entry);
         const [school, location, year] = metaFields(t, section, entry.degree);
-        Object.assign(entry, { school: inline(strip(school)), location, year });
+        Object.assign(entry, { school, location, year });
       } else if (section === 'certifications') {
-        group = { group: inline(strip(t.text)), items: [] };
+        const html = boldName(t.text);
+        if (!html) {
+          throw new Error(
+            `malformed group line in the Certifications section — its markdown would print as raw ` +
+              `characters. Write it as **Group**, with bold around all of it.\n  ${t.text}`,
+          );
+        }
+        group = { group: html, items: [] };
         doc.certifications.push(group);
       } else {
         throw unsupported(t, section);
