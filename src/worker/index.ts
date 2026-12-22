@@ -210,14 +210,18 @@ async function write(db: D1Database, salt: string, row: Row, ip: string, ua: str
       schemaOk = true;
     }
     const visitor = await visitorHash(salt, row.day, ip, ua);
-    // A page counts once per visitor, path, and UTC day; the (kind, ts)
-    // index keeps the check to today's page rows.
+    // A page or a document counts once per visitor, path, and UTC day; the
+    // (kind, ts) index keeps the check to today's rows of that kind. The
+    // stats cron marks a download with no page view that day as a crawler's,
+    // so a marked one does not stand in for a later download. Every feed read
+    // is stored.
     const dayStart = Date.parse(`${row.day}T00:00:00Z`) / 1000;
     await db
       .prepare(
         'INSERT INTO views (ts, day, kind, path, visitor, referrer, browser, country) ' +
-          'SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8 WHERE ?3 != \'page\' OR NOT EXISTS (' +
-          "SELECT 1 FROM views WHERE kind = 'page' AND ts >= ?9 AND visitor = ?5 AND path = ?4)",
+          "SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8 WHERE ?3 = 'feed' OR NOT EXISTS (" +
+          'SELECT 1 FROM views WHERE kind = ?3 AND ts >= ?9 AND visitor = ?5 AND path = ?4 ' +
+          "AND (kind = 'page' OR crawler = 0))",
       )
       .bind(row.ts, row.day, row.kind, row.path, visitor, row.referrer, row.browser, row.country, dayStart)
       .run();

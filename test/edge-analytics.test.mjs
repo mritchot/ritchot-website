@@ -1,5 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
 import {
   browserOf,
   classify,
@@ -477,6 +479,38 @@ test('a feed read and a download ask the per-reader limit; over it they are serv
   // the file never waits for the limiter
   const stuck = collector(paths, { HIT_LIMIT: { limit: () => new Promise(() => {}) } });
   assert.equal((await worker.fetch(get('/resume.pdf'), stuck.env, { waitUntil() {} })).status, 200);
+});
+
+test('views table: a page and a document count once per visitor, path, and UTC day, a feed read every time', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-21T10:00:00Z') });
+  const db = new DatabaseSync(':memory:');
+  const migrations = new URL('../stats/migrations/', import.meta.url);
+  for (const file of readdirSync(migrations).sort()) db.exec(readFileSync(new URL(file, migrations), 'utf8'));
+  const STATS = {
+    prepare(sql) {
+      const stmt = db.prepare(sql);
+      return { first: async (column) => stmt.get()?.[column] ?? null, bind: (...args) => ({ run: async () => stmt.run(...args) }) };
+    },
+  };
+  const c = collector(['/', '/about/', '/feed.xml', '/resume.pdf', '/docs/a.pdf'], { STATS });
+  const visit = async (ip) => {
+    for (const path of ['/', '/about/']) await c.send(beacon(path, { 'cf-connecting-ip': ip }));
+    for (const path of ['/feed.xml', '/resume.pdf', '/docs/a.pdf']) await c.send(get(path, { 'cf-connecting-ip': ip }));
+  };
+  const counts = () => Object.fromEntries(db.prepare('SELECT kind, COUNT(*) AS n FROM views GROUP BY kind').all().map((r) => [r.kind, r.n]));
+  await visit('203.0.113.9');
+  assert.deepEqual(counts(), { page: 2, doc: 2, feed: 1 });
+  await visit('203.0.113.9');
+  assert.deepEqual(counts(), { page: 2, doc: 2, feed: 2 });
+  await visit('203.0.113.10');
+  assert.deepEqual(counts(), { page: 4, doc: 4, feed: 3 });
+  t.mock.timers.setTime(Date.parse('2026-12-22T00:00:01Z'));
+  await visit('203.0.113.9');
+  assert.deepEqual(counts(), { page: 6, doc: 6, feed: 4 });
+  // a download the stats cron marked does not stand in for a later one
+  db.exec('UPDATE views SET crawler = 1');
+  await visit('203.0.113.9');
+  assert.deepEqual(counts(), { page: 6, doc: 8, feed: 5 });
 });
 
 test('a schema mismatch stops recording only until the migration is in', async () => {
