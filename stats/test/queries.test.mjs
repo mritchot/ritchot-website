@@ -213,6 +213,51 @@ test('loadDashboard keeps two same-second page views from one visitor in the ord
   assert.deepEqual(d.site.referrers, [{ name: 'google.com', views: 2, uniques: 1 }]);
 });
 
+test('loadDashboard counts a document once per visitor, path, and UTC day, so repeats push no view out', async () => {
+  const doc = (visitor, at, path = '/resume.pdf', extra = {}) => ({ visitor, at, path, kind: 'doc', ...extra });
+  const db = sqliteDb([
+    { visitor: 'a', at: '2026-12-14T09:00:00Z', path: '/resume/' },
+    ...Array.from({ length: TRAIL_LIMIT }, (_, i) => doc('a', new Date(Date.parse('2026-12-14T09:01:00Z') + i * 100).toISOString())),
+    doc('a', '2026-12-14T09:02:00Z', '/docs/other.pdf'),
+    { visitor: 'a', at: '2026-12-15T09:00:00Z', path: '/' },
+    doc('a', '2026-12-15T09:01:00Z'),
+    // a marked download does not stand in for a later one
+    doc('b', '2026-12-14T08:00:00Z', '/resume.pdf', { crawler: 1 }),
+    { visitor: 'b', at: '2026-12-14T08:30:00Z', path: '/' },
+    doc('b', '2026-12-14T08:31:00Z'),
+    doc('b', '2026-12-14T08:32:00Z'),
+  ]);
+  const { cur, prev } = periodFor('7', TODAY, NOW, 0);
+  const d = await loadDashboard(db, cur, prev, 'day', TODAY, 0, 'UTC');
+  assert.equal(d.capped, false);
+  assert.deepEqual(d.total.page, { views: 3, uniques: 3 });
+  assert.deepEqual(d.site.docs, [
+    { path: '/resume.pdf', views: 3, uniques: 3 },
+    { path: '/docs/other.pdf', views: 1, uniques: 1 },
+  ]);
+  // the first download of the day is the one shown
+  assert.deepEqual(
+    d.visitors.map((v) => v.steps.map((s) => `${new Date(s.ts * 1000).toISOString().slice(5, 16)} ${s.path}`)),
+    [
+      ['12-15T09:00 /', '12-15T09:01 /resume.pdf'],
+      ['12-14T09:00 /resume/', '12-14T09:01 /resume.pdf', '12-14T09:02 /docs/other.pdf'],
+      ['12-14T08:30 /', '12-14T08:31 /resume.pdf'],
+    ],
+  );
+});
+
+test('loadDashboard counts a repeated document in a window that opens between its rows', async () => {
+  // Singapore midnight is 16:00 UTC
+  const db = sqliteDb([
+    { at: '2026-12-08T15:40:00Z', path: '/resume/' },
+    ...['15:50', '16:10', '16:20'].map((time) => ({ at: `2026-12-08T${time}:00Z`, path: '/resume.pdf', kind: 'doc' })),
+  ]);
+  const offset = 8 * 3600;
+  const { cur, prev } = periodFor('7', TODAY, NOW, offset);
+  const d = await loadDashboard(db, cur, prev, 'day', TODAY, offset, 'Singapore');
+  assert.deepEqual(d.total.doc, { views: 1, uniques: 1 });
+});
+
 test('deleteOldViews runs one delete of the view rows older than 400 days', async () => {
   const db = fakeDb();
   await deleteOldViews(db, NOW);

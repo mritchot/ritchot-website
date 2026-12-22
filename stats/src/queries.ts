@@ -116,10 +116,15 @@ export async function loadDashboard(
   // every row twice; sections.ts sorts again in time order. id puts
   // same-second rows in the order they were stored, the order the index
   // gives without a sort, which sections.ts's stable sort keeps.
+  // A document counts once per visitor, path, and UTC day, by its first row
+  // in the window. The collector stores no repeats, but older rows hold some.
   const trail = within(cur, offset, "kind IN ('page', 'doc') AND crawler = 0", 1);
+  const docs = within(cur, offset, "kind = 'doc' AND crawler = 0", 1);
   add(
     'trail',
-    `SELECT day, visitor, ts, kind, path, referrer, browser, country FROM views WHERE ${trail.where} ORDER BY ts DESC, id ASC LIMIT ${TRAIL_LIMIT}`,
+    `SELECT day, visitor, ts, kind, path, referrer, browser, country FROM views WHERE ${trail.where} ` +
+      `AND (kind = 'page' OR id IN (SELECT MIN(id) FROM views WHERE ${docs.where} GROUP BY day, visitor, path)) ` +
+      `ORDER BY ts DESC, id ASC LIMIT ${TRAIL_LIMIT}`,
     trail.args,
   );
   // A window that opens after a UTC midnight (local days, the last 24
