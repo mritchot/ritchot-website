@@ -70,7 +70,7 @@ test('coursePart puts each route in its part, in course order', () => {
   assert.deepEqual(MODULES.map((m) => m.sections), [8, 8, 11, 10]);
 });
 
-test('bucketOf matches date(ts + offset) and strftime in SQL', () => {
+test('bucketOf cuts the hour, day, and month in the display zone', () => {
   const ts = at('2026-12-14T16:30:00Z');
   assert.equal(bucketOf(ts, 'day', 0), '2026-12-14');
   assert.equal(bucketOf(ts, 'day', 8 * 3600), '2026-12-15');
@@ -257,7 +257,7 @@ test('aggregate: the course takes its own entry referrer, and the site the first
 });
 
 test('aggregate: a same-second page comes before a download', () => {
-  // D1 returns download rows before page rows from the (kind, ts) index
+  // within a second, either can be stored first
   const rows = [
     row('2026-12-14', 'a', 100, '/resume.pdf', { kind: 'doc', country: 'US' }),
     row('2026-12-14', 'a', 100, '/resume/', { referrer: 'linkedin.com' }),

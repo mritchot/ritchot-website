@@ -149,7 +149,7 @@ export function coursePart(path: string): string {
 }
 
 /** The bucket a row falls in: YYYY-MM-DDTHH, YYYY-MM-DD, or YYYY-MM in the
- *  display zone, as strftime and date(ts + offset) give them in SQL. */
+ *  display zone, the day as date(ts + offset) gives it in SQL. */
 export function bucketOf(ts: number, unit: Unit, offsetSec: number): string {
   const iso = new Date((ts + offsetSec) * 1000).toISOString();
   return iso.slice(0, unit === 'hour' ? 13 : unit === 'month' ? 7 : 10);
@@ -182,9 +182,10 @@ const byKey = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
  *  visitor-day's entry referrer and counts nowhere. */
 export type EntrySeed = Pick<TrailRow, 'day' | 'visitor' | 'ts' | 'kind' | 'path' | 'referrer'>;
 
-/** Time order. D1 returns same-second rows in no set order, so a tie puts
- *  a page before a download, then a row with a referrer first: a visit's
- *  first report is the one that carries it. */
+/** Time order. A tie within a second puts a page before a download, then a
+ *  row with a referrer first: a visit's first report is the one that
+ *  carries it. Rows that still tie keep the order they arrive in, which is
+ *  the order they were stored. */
 const inOrder = (a: EntrySeed, b: EntrySeed): number =>
   a.ts - b.ts ||
   (a.kind === 'page' ? 0 : 1) - (b.kind === 'page' ? 0 : 1) ||

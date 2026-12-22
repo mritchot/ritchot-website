@@ -6,7 +6,7 @@
  * redesign (global.css, layout.css, contents.css, Header.astro,
  * Footer.astro) so the chrome matches; the figures, charts, tables and
  * visitor rows are the dashboard's own. Colors come from the tokens only;
- * the one accent is --ai, and in the charts it marks the main website. */
+ * the one accent is --ai, and in the charts it marks the whole site. */
 
 /* --- reset --- */
 
@@ -1295,7 +1295,7 @@ svg.bar rect {
     display: none;
   }
 
-  /* country and browser on one line, the referrer on the next */
+  /* the country on one line, the referrer on the next */
   .v-note .v-sep {
     display: none;
   }
