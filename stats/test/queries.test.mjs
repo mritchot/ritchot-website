@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { deleteOldViews, loadDashboard, periodFor, RETENTION_DAYS, TRAIL_LIMIT } from '../src/queries.ts';
+import { deleteOldViews, loadDashboard, loadHour, markAlerted, markCrawlers, periodFor, RETENTION_DAYS, TRAIL_LIMIT } from '../src/queries.ts';
+import { sqliteDb } from './sqlite.mjs';
 
 /** A D1 stand-in that records each statement and its arguments, and answers
  *  with one row per statement keyed by the columns the SQL names. A statement
@@ -217,4 +218,81 @@ test('deleteOldViews runs one delete of the view rows older than 400 days', asyn
   await deleteOldViews(db, NOW);
   assert.equal(RETENTION_DAYS, 400);
   assert.deepEqual(db.stmts, [{ sql: 'DELETE FROM views WHERE ts < ?1', args: [NOW - 400 * 86400], ran: true }]);
+});
+
+/** The visitor and path of each row markCrawlers marked, in stored order. */
+const marked = (db) => db.sql.prepare('SELECT visitor, path FROM views WHERE crawler = 1 ORDER BY id').all().map((r) => `${r.visitor} ${r.path}`);
+
+test('markCrawlers marks every page and download of a visitor-day with three page views within three seconds', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-15T13:05:00Z') });
+  const view = (visitor, time, path, kind = 'page') => ({ visitor, at: `2026-12-15T${time}Z`, path, kind });
+  const db = sqliteDb([
+    view('fast', '09:00:00', '/projects/'),
+    view('fast', '12:00:00', '/'),
+    view('fast', '12:00:01', '/about/'),
+    view('fast', '12:00:03', '/writing/'),
+    // newer than the ten minutes a download without a page view has
+    view('fast', '13:04:00', '/resume.pdf', 'doc'),
+    view('fast', '12:31:00', '/feed.xml', 'feed'),
+    // one second slower, and three rows of which one is a download
+    view('slow', '12:00:00', '/'),
+    view('slow', '12:00:01', '/about/'),
+    view('slow', '12:00:04', '/writing/'),
+    view('mixed', '12:00:00', '/'),
+    view('mixed', '12:00:01', '/resume/'),
+    view('mixed', '12:00:02', '/resume.pdf', 'doc'),
+    // four views in two seconds, two on each side of midnight UTC
+    { visitor: 'split', at: '2026-12-14T23:59:58Z', path: '/' },
+    { visitor: 'split', at: '2026-12-14T23:59:59Z', path: '/about/' },
+    view('split', '00:00:00', '/'),
+    view('split', '00:00:00', '/about/'),
+  ]);
+  await markCrawlers(db, NOW - 86400);
+  assert.deepEqual(marked(db), ['fast /projects/', 'fast /', 'fast /about/', 'fast /writing/', 'fast /resume.pdf']);
+});
+
+test('markCrawlers marks a download only once ten minutes pass with no page view that day', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-15T13:05:00Z') });
+  const doc = (visitor, time) => ({ visitor, at: `2026-12-15T${time}Z`, path: '/resume.pdf', kind: 'doc' });
+  const db = sqliteDb([
+    doc('reader', '12:00:00'),
+    { visitor: 'reader', at: '2026-12-15T12:40:00Z', path: '/resume/' },
+    doc('fetcher', '12:54:59'),
+    doc('recent', '12:55:00'),
+    // yesterday's page view does not vouch for today's download
+    { visitor: 'returning', at: '2026-12-14T12:00:00Z', path: '/' },
+    doc('returning', '12:00:00'),
+    // before the UTC day the run starts from
+    { visitor: 'old', at: '2026-12-13T23:59:59Z', path: '/resume.pdf', kind: 'doc' },
+  ]);
+  await markCrawlers(db, NOW - 86400);
+  assert.deepEqual(marked(db), ['fetcher /resume.pdf', 'returning /resume.pdf']);
+});
+
+test('loadHour counts the hour by path against the seven days before it, crawlers and downloads left out', async () => {
+  const start = Date.parse('2026-12-15T12:00:00Z') / 1000;
+  const at = (ts) => new Date(ts * 1000).toISOString();
+  const db = sqliteDb([
+    { at: at(start), visitor: 'a', path: '/a/', referrer: 'x.com' },
+    { at: at(start + 60), visitor: 'b', path: '/a/', referrer: 'google.com' },
+    { at: at(start + 120), visitor: 'c', path: '/a/', referrer: 'x.com' },
+    { at: at(start + 3599), visitor: 'a', path: '/a/' },
+    { at: at(start + 5), visitor: 'd', path: '/b/' },
+    { at: at(start + 5), visitor: 'e', path: '/a/', referrer: 'bot.example', crawler: 1 },
+    { at: at(start + 5), visitor: 'a', path: '/resume.pdf', kind: 'doc' },
+    { at: at(start + 3600), visitor: 'f', path: '/a/' },
+    // 84 views in the 168 hours before, the first at the edge of them
+    ...Array.from({ length: 84 }, (_, i) => ({ at: at(start - 7 * 86400 + i * 7200), visitor: `w${i}`, path: '/a/' })),
+    { at: at(start - 7 * 86400 - 1), visitor: 'g', path: '/a/' },
+    { at: at(start - 60), visitor: 'e', path: '/a/', crawler: 1 },
+  ]);
+  await markAlerted(db, ['/a/', '/b/'], 100);
+  await markAlerted(db, ['/b/'], 200);
+  await markAlerted(db, [], 300);
+  const { stats, lastAlerts } = await loadHour(db, start, start + 3600);
+  assert.deepEqual(stats.sort((a, b) => b.views - a.views), [
+    { path: '/a/', views: 4, uniques: 3, baseline: 0.5, referrers: [{ name: 'x.com', views: 2 }, { name: 'google.com', views: 1 }] },
+    { path: '/b/', views: 1, uniques: 1, baseline: 0, referrers: [] },
+  ]);
+  assert.deepEqual([...lastAlerts], [['/a/', 100], ['/b/', 200]]);
 });
