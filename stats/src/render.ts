@@ -156,9 +156,13 @@ interface Row {
   bar: number;
 }
 
-/** Rows a disclosure lists at most. Referrer hosts come from what the
- *  beacon posts, so their number has no other bound. */
+/** Rows a disclosure lists at most: the rest of a ranked table or a
+ *  visitor-day's steps. Referrer hosts come from what the beacon posts, so
+ *  their number has no other bound. */
 const REST_CAP = 200;
+
+/** A line counting the rows beyond REST_CAP, if any. */
+const overLine = (n: number): string => (n > REST_CAP ? `<p class="over label">and ${fmt(n - REST_CAP)} more</p>` : '');
 
 interface TableOpts {
   /** Rows shown before the rest fold; Infinity folds nothing. */
@@ -191,10 +195,7 @@ function rankTable(head: string[], rows: Row[], o: TableOpts = {}): string {
   const top = o.top ?? TOP;
   const table = (rs: Row[], cont = false): string =>
     `<table${cont ? ` class="${o.cls ? `${o.cls} ` : ''}cont"` : cls}>${thead}<tbody>${body(rs)}</tbody></table>`;
-  const folded = (rs: Row[], cont: boolean): string => {
-    const over = rs.length - REST_CAP;
-    return table(rs.slice(0, REST_CAP), cont) + (over > 0 ? `<p class="over label">and ${fmt(over)} more</p>` : '');
-  };
+  const folded = (rs: Row[], cont: boolean): string => table(rs.slice(0, REST_CAP), cont) + overLine(rs.length);
   if (top === 0) return `<details class="rest"><summary class="label">${esc(o.more?.(rows.length) ?? '')}</summary>${folded(rows, false)}</details>`;
   const rest = rows.slice(top);
   return (
@@ -429,7 +430,7 @@ function courseHtml(d: Dashboard, c: Ctx): string {
 
 /** Each visitor-day as a ledger row: the entry time on its own line, the
  *  pages opened in order, and the country and source in the note column. A
- *  row with more steps than PAGES_SHOWN opens to all of them. */
+ *  row with more steps than PAGES_SHOWN opens to them, at most REST_CAP. */
 export function visitorList(visitors: VisitorDay[], site: string, offsetSec: number, multiDay: boolean): string {
   if (!visitors.length) return EMPTY;
   const at = (ts: number): string => {
@@ -452,6 +453,7 @@ export function visitorList(visitors: VisitorDay[], site: string, offsetSec: num
       );
     }
     const steps = v.steps
+      .slice(0, REST_CAP)
       .map(
         (s) =>
           `<li><time>${esc(hhmmInZone(new Date(s.ts * 1000), offsetSec))}</time> ` +
@@ -463,7 +465,7 @@ export function visitorList(visitors: VisitorDay[], site: string, offsetSec: num
       `<li class="vrow span">${time}<div class="v-body"><details class="visitor"><summary>` +
       `<span class="entry">${v.steps.slice(0, PAGES_SHOWN).map((s) => `${done(s)}${nameHtml(pageLabel(s.path))}`).join(', ')}</span> ` +
       `<span class="count label">and ${fmt(v.steps.length - PAGES_SHOWN)} more</span><span class="v-inline label">${meta}</span></summary>` +
-      `<ol class="steps">${steps}</ol></details></div><p class="v-note label">${meta}</p></li>`
+      `<ol class="steps">${steps}</ol>${overLine(v.steps.length)}</details></div><p class="v-note label">${meta}</p></li>`
     );
   };
   const rest = visitors.slice(VISITORS_SHOWN);

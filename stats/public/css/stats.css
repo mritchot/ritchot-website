@@ -952,7 +952,7 @@ details > summary.label:hover {
   color: var(--ink);
 }
 
-.rest .over {
+.over {
   margin-block-start: 0.4rem;
 }
 

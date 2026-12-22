@@ -632,6 +632,16 @@ test('visitorList: one ledger row per visitor-day, pages in order, every field e
   assert.match(visitorList([], 'ritchot.me', 0, false), /Nothing in this range\./);
 });
 
+test('visitorList: a visitor-day opens to at most 200 steps, then counts the rest', () => {
+  const day = (n) => ({ first: 1791700000, country: 'SG', browser: 'Chrome', referrer: null, steps: Array.from({ length: n }, (_, i) => ({ ts: 1791700000 + i, kind: 'page', path: `/p${i}/` })) });
+  const html = visitorList([day(215)], 'ritchot.me', 0, false);
+  assert.match(html, /<span class="count label">and 211 more<\/span>/);
+  assert.equal(count(html, /<li><time>/g), 200);
+  assert.ok(html.includes('<a href="https://ritchot.me/p199/">'));
+  assert.match(html, /<\/ol><p class="over label">and 15 more<\/p><\/details>/);
+  assert.doesNotMatch(visitorList([day(200)], 'ritchot.me', 0, false), /class="over/);
+});
+
 test('visitorList: the first 8 show, the rest of the latest 100 fold', () => {
   const v = (i) => ({ first: 1791700000 - i * 60, country: 'SG', browser: 'Chrome', referrer: null, steps: [{ ts: 1791700000 - i * 60, kind: 'page', path: `${C}#/pre-assessment` }] });
   const html = visitorList(Array.from({ length: 100 }, (_, i) => v(i)), 'ritchot.me', 0, false);
