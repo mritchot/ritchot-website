@@ -1,6 +1,6 @@
-// Derives sitemap lastmod dates for the routes that carry no frontmatter date
-// of their own, from the git history of the files backing them, and commits the
-// result to src/data/page-dates.json.
+// Derives sitemap lastmod dates for the routes that carry no last-modified date
+// of their own (a project has only its publication date), from the git history
+// of the files backing them, and commits the result to src/data/page-dates.json.
 //
 // The dates are baked rather than read at build time because the deploy builds
 // from a `git clone --depth=1`. A shallow clone holds exactly one, parentless
@@ -30,8 +30,7 @@ const git = async (args) => {
   }
 };
 
-/** YYYY-MM-DD in UTC — matches Footer.astro, so a date never slips in a
- *  negative-offset timezone. */
+/** YYYY-MM-DD in UTC, so a date never slips in a negative-offset timezone. */
 const dayOf = async (path) => {
   const iso = await git(['log', '-1', '--format=%aI', '--', path]);
   if (!iso) return undefined;

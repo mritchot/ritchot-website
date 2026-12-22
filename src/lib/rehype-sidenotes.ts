@@ -1,8 +1,9 @@
 /**
- * Rehype plugin: mirror GFM footnotes as inline sidenote elements so pure CSS
- * can render margin notes ≥ 1200px (inline copy shown, endnotes hidden) and
- * numbered endnotes below that width (inline copy hidden). Zero runtime JS;
- * the small duplication is build-time HTML only.
+ * Rehype plugin: mirror GFM footnotes as inline sidenote elements. From 80.75em
+ * the copies float in the note column and the endnotes hide. Below that width a
+ * copy is a popover, which islands/piece opens as a bottom sheet; without
+ * JavaScript or popover support the reference jumps to the endnote. The small
+ * duplication is build-time HTML only.
  */
 import type { Element, ElementContent, Root, RootContent } from 'hast';
 

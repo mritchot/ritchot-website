@@ -12,7 +12,7 @@ dist/
 .dev.vars
 .dev.vars.*
 
-# local governance files — never in the tracked tree (repo goes public at launch)
+# local governance files — never in the tracked tree
 CLAUDE.md
 AGENTS.md
 MEMORY.md

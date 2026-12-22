@@ -70,13 +70,14 @@ const writingDays = markdownIn('src/content/writing').map((file) => {
 // The /writing/ index moves when its newest entry does.
 record('/writing/', newest(writingDays));
 
-// Everything else — the static pages, /projects/ and the case studies — has no
-// frontmatter date, so its date comes from the git history of the file backing
-// it. Those are baked into page-dates.json at authoring time rather than read
-// here: the deploy builds from a --depth=1 clone, where `git log` reports the
-// tip commit's date for every path, which would stamp all of them with the
-// deploy date on every deploy. `npm run page-dates` regenerates the file and
-// the build fails if it goes stale. See scripts/page-dates.mjs.
+// Nothing else carries a last-modified date: the static pages and /projects/
+// have no frontmatter, and a case study has only its publication date. Their
+// dates come from the git history of the files backing them. Those are baked
+// into page-dates.json at authoring time rather than read here: the deploy
+// builds from a --depth=1 clone, where `git log` reports the tip commit's date
+// for every path, which would stamp all of them with the deploy date on every
+// deploy. `npm run page-dates` regenerates the file and the build fails if it
+// goes stale. See scripts/page-dates.mjs.
 for (const [route, day] of Object.entries(
   JSON.parse(readFileSync(root('src/data/page-dates.json'), 'utf8')) as Record<string, string>,
 )) {
