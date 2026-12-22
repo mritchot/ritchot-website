@@ -38,7 +38,6 @@
   /* modular scale ~1.25, resolved against the 8.5pt print root */
   --text--1: 0.8rem;
   --text-0: 1rem;
-  --text-1: 1.25rem;
 
   --leading-body: 1.3;
   --leading-tight: 1.3;
