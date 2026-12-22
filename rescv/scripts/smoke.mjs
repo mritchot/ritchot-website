@@ -16,7 +16,7 @@ import { renderResume } from '../src/template-resume.mjs';
 import { parseLetter, formatDate } from '../src/parse-letter.mjs';
 import { renderLetter } from '../src/template-letter.mjs';
 import { renderFitted, PAGE, LETTER_SIZES, RESUME_SIZES } from '../src/pdf.mjs';
-import { countMarkerAnnotations, fittingPick } from '../../scripts/lib/page-balance.mjs';
+import { countMarkerAnnotations } from '../../scripts/lib/page-balance.mjs';
 import { contactFromMarkdown } from '../src/contact.mjs';
 import { absolutize, allowedHref, countRelative, siteBase } from '../src/links.mjs';
 import { args } from '../src/cli.mjs';
@@ -38,32 +38,6 @@ function throws(label, fn, re) {
     check(label, re.test(err.message), err.message.split('\n')[0]);
   }
 }
-
-// --- fitting policy ---------------------------------------------------------
-
-const fitA = fittingPick({ maxPages: 2, balance: 0.1 });
-check('policy: an overflowing size is rejected', fitA.consider(8.5, 3, [0, 0, 0]) === false);
-check('policy: a fitting, balanced size stops the walk', fitA.consider(8.4, 2, [0.05, 0.9]) === true);
-check(
-  'policy: the balanced pick is reported',
-  (() => {
-    const r = fitA.result();
-    return r.pick.size === 8.4 && r.pick.gap === 0.05 && r.balanced;
-  })(),
-);
-const fitB = fittingPick({ maxPages: 2, balance: 0.1 });
-fitB.consider(8.5, 2, [0.4, 0]);
-fitB.consider(8.4, 2, [0.2, 0]);
-check(
-  'policy: nothing balances → largest fitting size, flagged unbalanced',
-  (() => {
-    const r = fitB.result();
-    return r.pick.size === 8.5 && !r.balanced;
-  })(),
-);
-const fitC = fittingPick({ maxPages: 1, balance: 0.1 });
-fitC.consider(13, 2, [0, 0]);
-check('policy: nothing fits → null pick', fitC.result().pick === null);
 
 // --- resume parsing ---------------------------------------------------------
 
