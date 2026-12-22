@@ -4,7 +4,7 @@
  * no inline style attributes reach the page — the CSP forbids them).
  */
 import type { Element, Root, RootContent } from 'hast';
-import { highlightHtml } from './highlight';
+import { highlightHtml } from './highlight.ts';
 
 type Parent = Root | Element;
 
@@ -26,11 +26,12 @@ export default function rehypeCodeClasses() {
             ? classNames.map(String).find((c) => c.startsWith('language-'))
             : undefined;
 
-          if (code && langClass) {
+          if (code) {
             const text = code.children
               .map((c) => (c.type === 'text' ? c.value : ''))
               .join('');
-            const lang = langClass.slice('language-'.length);
+            // without a language: the same block, not highlighted
+            const lang = langClass?.slice('language-'.length) ?? '';
             jobs.push(
               highlightHtml(text, lang).then((html) => {
                 children[index] = { type: 'raw', value: html } as unknown as RootContent;
