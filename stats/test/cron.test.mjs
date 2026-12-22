@@ -115,10 +115,22 @@ test('the hourly run marks a burst from the last hour of the UTC day before', as
   assert.equal(env.STATS.sql.prepare('SELECT COUNT(*) AS n FROM views WHERE crawler = 1').get().n, 3);
 });
 
-test('sendMail in DEV logs the mail and sends nothing', async (t) => {
+test('a missing DIGEST_TO fails the run without the text of the mail, and marks no path', async (t) => {
+  const consoles = ['log', 'warn', 'error'].map((k) => t.mock.method(console, k, () => {}));
+  for (const DIGEST_TO of [undefined, '']) {
+    const env = worker(spike('/writing/', '2026-12-15T12:00:00Z'), { DIGEST_TO });
+    await assert.rejects(run(t, HOURLY, env, '2026-12-15T13:05:00Z'), { message: 'stats: DIGEST_TO is not set, so no mail was sent' });
+    assert.deepEqual(alerts(env), []);
+  }
+  for (const c of consoles) assert.equal(c.mock.callCount(), 0);
+});
+
+test('sendMail in DEV logs the mail and sends nothing, with or without DIGEST_TO', async (t) => {
   const log = t.mock.method(console, 'log', () => {});
-  const env = worker([], { DEV: '1' });
-  await sendMail(env, { subject: 'a subject', text: 'the text', html: '<p>the text</p>' });
-  assert.equal(env.mails.length, 0);
-  assert.deepEqual(log.mock.calls.map((c) => c.arguments), [['stats: DEV mode, not sending:\na subject\n\nthe text']]);
+  for (const DIGEST_TO of ['me@example.com', undefined]) {
+    const env = worker([], { DEV: '1', DIGEST_TO });
+    await sendMail(env, { subject: 'a subject', text: 'the text', html: '<p>the text</p>' });
+    assert.equal(env.mails.length, 0);
+  }
+  assert.deepEqual(log.mock.calls.map((c) => c.arguments), Array(2).fill(['stats: DEV mode, not sending:\na subject\n\nthe text']));
 });
