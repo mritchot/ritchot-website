@@ -66,7 +66,7 @@ export default {
   async fetch(request, env, ctx): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname === '/hit') return hit(request, url, env, ctx);
-    if (url.pathname === '/api/subscribe') return handleSubscribe(request, env);
+    if (url.pathname === '/api/subscribe') return handleSubscribe(request, env, ctx);
     const course = isCoursePath(url.pathname);
     const response = course
       ? env.COURSE

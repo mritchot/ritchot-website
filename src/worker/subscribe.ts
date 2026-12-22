@@ -4,7 +4,8 @@
  *  its confirmation email before the address receives anything. Every answer
  *  is JSON {"result": R}; on "fallback" the form (EmailSubscribe.astro) posts
  *  to Buttondown's own page instead. No answer says whether an address is
- *  already on the list. The address is never logged, stored, or echoed.
+ *  already on the list, and every answer for a valid address leaves after the
+ *  same time. The address is never logged, stored, or echoed.
  *  Workers types appear only in type positions, so the file also runs under
  *  node:test with --experimental-strip-types. */
 import { readCapped } from './lib.ts';
@@ -24,9 +25,9 @@ export interface SubscribeEnv {
 /** The one call that leaves the Worker, so tests can replace it. */
 export interface SubscribeDeps {
   fetch: (input: string, init: RequestInit) => Promise<Response>;
-  /** The least time in milliseconds that an answer after the Buttondown
-   *  call takes. Absent means none. */
-  floorMs?: number;
+  /** The time in milliseconds after which every answer for a valid address
+   *  leaves. Absent means as soon as the signup ends. */
+  answerMs?: number;
 }
 
 const API = 'https://api.buttondown.com/v1/subscribers';
@@ -34,13 +35,14 @@ const MAX_BODY = 4096;
 const TIMEOUT_MS = 8000;
 /** The one key every reader shares at the site-wide limit. */
 const ALL_KEY = 'site';
-// Above Buttondown's time to answer, so a creation and a collision take the
-// same time to answer. Buttondown's API runs in AWS us-west-2. Measured in
-// December 2026 from Singapore on a new connection, a refused request took
-// 0.83 s at the median and 0.94 s at the 95th percentile. Creating a
-// subscriber adds the server's write. Each call logs its time, so the floor
-// can follow the production figures.
-const FLOOR_MS = 1200;
+// Well above Buttondown's time to answer, because a call still open at this
+// point sends the reader to Buttondown's page. Buttondown's API runs in AWS
+// us-west-2. Measured in December 2026 from Singapore on a new connection, a
+// refused request took 0.83 s at the median and 0.94 s at the 95th
+// percentile. Creating a subscriber adds the server's write, which gets about
+// 1.5 s here. Each call logs its time, so this can follow the production
+// figures.
+const ANSWER_MS = 2500;
 
 const STATUS: Record<Result, number> = { ok: 200, invalid: 400, limited: 429, fallback: 503 };
 // public/_headers does not apply to answers the Worker builds, so the
@@ -77,11 +79,12 @@ const TYPE_NAME = /^[a-z_]{1,32}$/;
 
 // Workers throw "Illegal invocation" when the global fetch is called as a
 // method of another object, so the default wraps it.
-const DEFAULT_DEPS: SubscribeDeps = { fetch: (input, init) => fetch(input, init), floorMs: FLOOR_MS };
+const DEFAULT_DEPS: SubscribeDeps = { fetch: (input, init) => fetch(input, init), answerMs: ANSWER_MS };
 
 export async function handleSubscribe(
   request: Request,
   env: SubscribeEnv,
+  ctx: Pick<ExecutionContext, 'waitUntil'>,
   deps: SubscribeDeps = DEFAULT_DEPS,
 ): Promise<Response> {
   if (request.method !== 'POST') return reply('fallback', 405, { allow: 'POST' });
@@ -110,15 +113,34 @@ export async function handleSubscribe(
   if (!body) return reply('fallback', 413);
   const email = await emailField(body, request.headers.get('content-type'));
   if (email === null || !isValidEmail(email)) return reply('invalid');
+  // Every answer from here leaves at one fixed time, so the time to answer
+  // does not show what Buttondown did with the address. A signup still open
+  // then runs on in the background and logs its end. It can still fail, so
+  // its reader gets "fallback" and finishes on Buttondown's page.
+  const signup = signUp(email, ip, key, env, deps);
+  ctx.waitUntil(signup);
+  if (deps.answerMs === undefined) return reply(await signup);
+  const due = new Promise<Result>((resolve) => setTimeout(resolve, deps.answerMs, 'fallback'));
+  const result = await Promise.race([signup, due]);
+  await due;
+  return reply(result);
+}
+
+/** Adds the address to the newsletter and logs how the call went. A failure
+ *  is a result, never a rejection. */
+async function signUp(
+  email: string,
+  ip: string | null,
+  key: string,
+  env: SubscribeEnv,
+  deps: SubscribeDeps,
+): Promise<Result> {
   // A coarse limit for the whole site, so posts spread over many addresses
   // still reach Buttondown at a bounded rate. Only a post that would call
   // Buttondown asks it, so posts without a valid address do not use it up.
   // Other clients can use it up, so a refusal, like a limiter error, sends the
   // reader to Buttondown's page.
-  if (!(await allows(env.SUBSCRIBE_ALL_LIMIT, ALL_KEY))) return reply('fallback');
-  // Every answer after the call waits for the floor, so the time to answer
-  // does not show whether Buttondown created a subscriber.
-  const floor = new Promise<void>((resolve) => setTimeout(resolve, deps.floorMs ?? 0));
+  if (!(await allows(env.SUBSCRIBE_ALL_LIMIT, ALL_KEY))) return 'fallback';
   const started = Date.now();
   let res: Response;
   try {
@@ -139,16 +161,14 @@ export async function handleSubscribe(
   } catch {
     // A network error or the timeout.
     console.warn(`subscribe: Buttondown did not answer, ${Date.now() - started} ms`);
-    await floor;
-    return reply('fallback');
+    return 'fallback';
   }
   const ms = Date.now() - started;
   const result = await outcome(res);
   const line = `subscribe: Buttondown answered ${res.status} in ${ms} ms`;
   if (result === 'fallback') console.warn(line);
   else console.log(line);
-  await floor;
-  return reply(result);
+  return result;
 }
 
 function reply(result: Result, status = STATUS[result], extra: Record<string, string> = {}): Response {

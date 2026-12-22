@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { handleSubscribe, isSameOrigin, isValidEmail, limitKey } from '../src/worker/subscribe.ts';
+import { handleSubscribe as handle, isSameOrigin, isValidEmail, limitKey } from '../src/worker/subscribe.ts';
 import worker from '../src/worker/index.ts';
 
 const ORIGIN = 'https://ritchot.me';
@@ -20,6 +20,9 @@ function form(fields) {
 function post({ email = ADDRESS, headers = SAME, body } = {}) {
   return new Request(ENDPOINT, { method: 'POST', headers, body: body ?? form({ email, embed: '1' }) });
 }
+
+/** Calls the endpoint; `jobs` collects what it leaves to the background. */
+const handleSubscribe = (request, env, deps, jobs = []) => handle(request, env, { waitUntil: (job) => jobs.push(job) }, deps);
 
 /** A stand-in for Buttondown that answers every call the same way and keeps
  *  what it was sent. */
@@ -522,10 +525,10 @@ test('a new subscriber of any type but unactivated logs a warning with the type 
   }
 });
 
-test('timing: every answer after the Buttondown call takes at least the floor', async () => {
-  const floorMs = 300;
-  const slow = (ms, status, body) => ({
-    floorMs,
+test('timing: every answer for a valid address leaves at one fixed time, and a signup still open then runs on', async () => {
+  const answerMs = 300;
+  const after = (ms, status, body) => ({
+    answerMs,
     async fetch() {
       await new Promise((r) => setTimeout(r, ms));
       if (status instanceof Error) throw status;
@@ -533,32 +536,48 @@ test('timing: every answer after the Buttondown call takes at least the floor', 
     },
   });
   const runs = [
-    ['creation', slow(200, 201, { id: 'sub_1' }), 'ok'],
-    ['collision', slow(20, 400, { code: 'email_already_exists', detail: 'exists' }), 'ok'],
-    ['invalid', slow(20, 400, { code: 'email_invalid', detail: 'x' }), 'invalid'],
-    ['fallback', slow(20, 500, { detail: 'oops' }), 'fallback'],
-    ['network error', slow(20, new TypeError('fetch failed')), 'fallback'],
+    ['creation', after(150, 201, { id: 'sub_1' }), 'ok'],
+    ['collision', after(20, 400, { code: 'email_already_exists', detail: 'exists' }), 'ok'],
+    ['invalid', after(20, 400, { code: 'email_invalid', detail: 'x' }), 'invalid'],
+    ['fallback', after(20, 500, { detail: 'oops' }), 'fallback'],
+    ['network error', after(20, new TypeError('fetch failed')), 'fallback'],
+    ['site-wide refusal', after(0, 201, { id: 'sub_1' }), 'fallback', { ...ENV, SUBSCRIBE_ALL_LIMIT: limiter(false) }],
+    // still open at that time, a signup can still fail, so it never answers "ok"
+    ['slow creation', after(1500, 201, { id: 'sub_1' }), 'fallback'],
+    ['slow failure', after(1500, 502, { detail: 'oops' }), 'fallback'],
+    ['slow network error', after(1500, new TypeError('fetch failed')), 'fallback'],
   ];
+  const jobs = [];
+  const lines = [];
   const saved = { log: console.log, warn: console.warn };
-  console.log = () => {};
-  console.warn = () => {};
+  console.log = (line) => lines.push(`log ${line}`);
+  console.warn = (line) => lines.push(`warn ${line}`);
   try {
-    for (const [name, deps, result] of runs) {
-      const start = performance.now();
-      const res = await handleSubscribe(post(), ENV, deps);
-      const ms = performance.now() - start;
-      assert.equal((await res.json()).result, result, name);
-      // Timers can fire a fraction of a millisecond early against performance.now().
-      assert.ok(ms >= floorMs - 2, `${name}: ${ms.toFixed(1)} ms`);
-    }
+    await Promise.all(
+      runs.map(async ([name, deps, result, env = ENV]) => {
+        const start = performance.now();
+        const res = await handleSubscribe(post(), env, deps, jobs);
+        const ms = performance.now() - start;
+        assert.equal((await res.json()).result, result, name);
+        // Timers can fire a fraction of a millisecond early against performance.now().
+        assert.ok(ms >= answerMs - 2 && ms < 1400, `${name}: ${ms.toFixed(1)} ms`);
+      }),
+    );
+    // The background jobs end without a rejection, and each late call logs its end.
+    lines.length = 0;
+    await Promise.all(jobs);
+    assert.equal(jobs.length, runs.length);
+    assert.deepEqual(
+      lines.map((line) => line.replace(/\d{4} ms/, 'N ms')).sort(),
+      ['log subscribe: Buttondown answered 201 in N ms', 'warn subscribe: Buttondown answered 502 in N ms', 'warn subscribe: Buttondown did not answer, N ms'],
+    );
   } finally {
     Object.assign(console, saved);
   }
-  // Answers before the call do not wait.
+  // Answers before the signup do not wait.
   const start = performance.now();
-  await handleSubscribe(post({ email: 'ab.co' }), ENV, slow(0, 201, {}));
-  assert.ok(performance.now() - start < floorMs);
-
+  await handleSubscribe(post({ email: 'ab.co' }), ENV, after(0, 201, {}));
+  assert.ok(performance.now() - start < answerMs);
 });
 
 test('index.ts routes /api/subscribe before the assets binding and never records it', async () => {

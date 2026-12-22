@@ -4,9 +4,10 @@
  * (src/worker/subscribe.ts), which adds the address through Buttondown's
  * API, so the reader stays here: the button's label gives way to a spinning
  * ring, which closes into a tick when the endpoint answers "ok". When
- * the endpoint cannot finish (no key, Buttondown down, its firewall wants a
- * CAPTCHA), the form falls back to a plain post to Buttondown's own page,
- * which is also the no-JS path. A second press while busy sends nothing.
+ * the endpoint cannot finish (no key, too many signups at once, Buttondown
+ * down or slow, its firewall wants a CAPTCHA), the form falls back to a plain
+ * post to Buttondown's own page, which is also the no-JS path. A second press
+ * while busy sends nothing.
  */
 import { NEWSLETTER_ENDPOINT } from '../lib/newsletter';
 ---
