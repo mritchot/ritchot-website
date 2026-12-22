@@ -196,6 +196,8 @@ function retintMatrix(from: Vec3[], to: Vec3[]): Float32Array | null {
 }
 
 export function mountSuminagashi(host: HTMLElement): void {
+  const still = matchMedia('(prefers-reduced-motion: reduce)');
+  if (still.matches) return; // turned on while this module was loading
   const canvas = document.createElement('canvas');
   canvas.className = 'sumi';
   canvas.setAttribute('aria-hidden', 'true');
@@ -375,7 +377,7 @@ export function mountSuminagashi(host: HTMLElement): void {
   let aspect = 1;
   let raf = 0;
   let active = true;
-  let dead = false; // set on context loss: the sim never restarts
+  let dead = false; // set by stop(): the sim never restarts
   let onScreen = true;
   let last = 0;
   let frameEma = 16;
@@ -787,14 +789,18 @@ export function mountSuminagashi(host: HTMLElement): void {
     attributeFilter: ['data-theme'],
   });
 
-  canvas.addEventListener('webglcontextlost', (e) => {
-    e.preventDefault();
-    dead = true; // every wake path checks this: no restart against a lost context
+  function stop(): void {
+    dead = true; // every wake path checks this: no restart
     active = false;
     io.disconnect();
     sleep();
-    canvas.remove(); // the plain page is the failure state
+    canvas.remove(); // the plain page is the resting state
+  }
+  canvas.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault();
+    stop();
   });
+  still.addEventListener('change', () => { if (still.matches) stop(); });
 
   // --- go ---
   resize();

@@ -26,10 +26,11 @@ simply leaves the plain page.
   Both defer the autonomous scheduler.
 - **Discipline**: mounts after `load` + idle; DPR capped at 2; pauses
   when the tab is hidden or the hero is off-screen (`wake()` recomputes
-  visibility rather than trusting a latch); an adaptive degrade ladder
-  steps dye resolution, velocity resolution, and Jacobi iterations down
-  on slow renderers. On coarse-pointer devices the dye dissolves more
-  slowly, since no hover exists to stir the water.
+  visibility rather than trusting a latch); stops for the rest of the
+  visit when the reader turns on reduced motion; an adaptive degrade
+  ladder steps dye resolution, velocity resolution, and Jacobi iterations
+  down on slow renderers. On coarse-pointer devices the dye dissolves
+  more slowly, since no hover exists to stir the water.
 
 The canvas is `aria-hidden` and paints behind ground-tinted content
 panels that guarantee text contrast at all times.
