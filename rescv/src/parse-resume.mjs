@@ -21,7 +21,7 @@
  * the URL will be carried through to the PDF as a clickable annotation.
  */
 import { marked } from 'marked';
-import { parseContact } from './contact.mjs';
+import { parseContact, parseName } from './contact.mjs';
 import { trimHref } from './links.mjs';
 import { inline } from './inline.mjs';
 
@@ -136,7 +136,7 @@ export function parseResume(md) {
     if (t.type === 'hr' || t.type === 'space') continue;
 
     if (t.type === 'heading' && t.depth === 1) {
-      doc.name = t.text.trim();
+      doc.name = parseName(t, doc.name);
       continue;
     }
 

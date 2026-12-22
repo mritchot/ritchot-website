@@ -15,7 +15,7 @@
  * markdown reprints with a current date rather than a stale one.
  */
 import { marked } from 'marked';
-import { parseContact } from './contact.mjs';
+import { parseContact, parseName } from './contact.mjs';
 import { inline } from './inline.mjs';
 
 /** Matches how the existing letters are dated: "10 June 2026". */
@@ -55,7 +55,7 @@ export function parseLetter(md, { date } = {}) {
   for (const t of tokens) {
     if (t.type === 'hr') continue;
     if (t.type === 'heading' && t.depth === 1) {
-      doc.name = t.text.trim();
+      doc.name = parseName(t, doc.name);
       continue;
     }
     if (t.type === 'paragraph') {

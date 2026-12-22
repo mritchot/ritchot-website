@@ -130,6 +130,11 @@ throws(
   /unsupported paragraph block in the header/,
 );
 
+throws(
+  'resume: a second level-one heading refused',
+  () => parseResume(`${head}\n## Summary\n\nText.\n\n# Awards\n`),
+  /^a second level-one heading, "# Awards" .* replace the name "N" .* Keep one # Name heading/,
+);
 const entryDoc = (section, meta) => `${head}\n## ${section}\n\n### Name\n\n${meta}\n\n- a bullet\n`;
 for (const meta of ['**Org** | 2020 – 2022 | City | Part-time', '**Org** | 2020', '**Org** | 2020 |', '**Org** | | City', '**Org**']) {
   throws(
@@ -482,6 +487,11 @@ for (const first of [
 ]) {
   check(`letter: contact line ${JSON.stringify(first)} accepted`, parseLetter(letterDoc(first)).body.length === 2);
 }
+throws(
+  'letter: a second level-one heading refused',
+  () => parseLetter(`${head}\nDear X,\n\n# Why me\n\nA paragraph.\n\nBye,\nN\n`),
+  /^a second level-one heading, "# Why me" .* replace the name "N" .* Keep one # Name heading/,
+);
 throws(
   'letter: a list block is refused, not dropped',
   () => parseLetter('# N\n\n**L** | [e](mailto:e@x.y)\n\nDear X,\n\n- a bullet\n\nBye,\nN\n'),

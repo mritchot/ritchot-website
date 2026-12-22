@@ -20,6 +20,25 @@ import { marked } from 'marked';
 import { esc, escAttr } from './esc.mjs';
 import { allowedHref, trimHref } from './links.mjs';
 
+/**
+ * The name, from the level-one heading that opens both documents. A second one
+ * would replace it in the header, the page title, and the PDF's author.
+ *
+ * @param {object} heading a marked heading token
+ * @param {string} name the name found so far
+ * @returns {string}
+ */
+export function parseName(heading, name) {
+  const text = heading.text.trim();
+  if (name) {
+    throw new Error(
+      `a second level-one heading, "# ${text}" — it would replace the name "${name}" in the PDF ` +
+        `silently. Keep one # Name heading, at the top.`,
+    );
+  }
+  return text;
+}
+
 /** What may stand between two contact items. */
 const SEPARATORS = /[\s|·•]+/gu;
 
