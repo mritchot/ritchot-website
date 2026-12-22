@@ -232,7 +232,7 @@ export async function loadDashboard(
 }
 
 /** Per-path views in [start, end) with each path's trailing 7-day hourly
- *  mean, its top referrers in the hour, and the alert cooldown table.
+ *  mean, its top five referrers in the hour, and the alert cooldown table.
  *  Crawler visitor-days are left out of all three, as on the dashboard. */
 export async function loadHour(
   db: D1Database,
@@ -252,7 +252,9 @@ export async function loadHour(
       .bind(start - week, start),
     db
       .prepare(
-        `SELECT path, referrer AS name, COUNT(*) AS views FROM views WHERE ${page} AND referrer IS NOT NULL GROUP BY path, name ORDER BY views DESC`,
+        `SELECT path, name, views FROM (SELECT path, referrer AS name, COUNT(*) AS views, ` +
+          `ROW_NUMBER() OVER (PARTITION BY path ORDER BY COUNT(*) DESC, referrer) AS n ` +
+          `FROM views WHERE ${page} AND referrer IS NOT NULL GROUP BY path, referrer) WHERE n <= 5 ORDER BY path, n`,
       )
       .bind(start, end),
     db.prepare('SELECT path, last_ts FROM alerts'),
@@ -263,7 +265,7 @@ export async function loadHour(
   const refsBy = new Map<string, { name: string; views: number }[]>();
   for (const r of (refs?.results ?? []) as { path: string; name: string; views: number }[]) {
     const list = refsBy.get(r.path) ?? [];
-    if (list.length < 5) list.push({ name: r.name, views: r.views });
+    list.push({ name: r.name, views: r.views });
     refsBy.set(r.path, list);
   }
   const stats = ((hour?.results ?? []) as { path: string; views: number; uniques: number }[]).map((r) => ({

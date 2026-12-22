@@ -361,3 +361,20 @@ test('loadHour counts the hour by path against the seven days before it, crawler
   ]);
   assert.deepEqual([...lastAlerts], [['/a/', 100], ['/b/', 200]]);
 });
+
+test('loadHour reads the top five referrers of each path and no more', async () => {
+  const start = Date.parse('2026-12-15T12:00:00Z') / 1000;
+  // r0 sends nine views and r1 eight, down to one each from r8 on
+  const from = (path, n) =>
+    Array.from({ length: n }, (_, i) => Array.from({ length: Math.max(1, 9 - i) }, () => ({ at: '2026-12-15T12:00:00Z', path, referrer: `r${i}.example` }))).flat();
+  const db = sqliteDb([...from('/a/', 50), ...from('/b/', 3)]);
+  const { stats } = await loadHour(db, start, start + 3600);
+  assert.deepEqual(
+    stats.map((s) => [s.path, s.referrers.map((r) => `${r.name} ${r.views}`)]),
+    [
+      ['/a/', ['r0.example 9', 'r1.example 8', 'r2.example 7', 'r3.example 6', 'r4.example 5']],
+      ['/b/', ['r0.example 9', 'r1.example 8', 'r2.example 7']],
+    ],
+  );
+  assert.equal(Math.max(...db.read), 8);
+});
