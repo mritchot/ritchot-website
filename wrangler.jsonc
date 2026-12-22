@@ -64,10 +64,14 @@
   //     and documents together, keyed the same way as SUBSCRIBE_LIMIT. Over
   //     it, /hit answers 204, as every rejected report does, and a feed or
   //     document is served and not counted.
+  //   HIT_ALL_LIMIT: six hundred page views a minute to /hit for the whole
+  //     site, one fixed key. It is checked last, just before the write. A
+  //     refusal answers 204 too.
   "ratelimits": [
     { "name": "SUBSCRIBE_LIMIT", "namespace_id": "7301", "simple": { "limit": 5, "period": 60 } },
     { "name": "HIT_LIMIT", "namespace_id": "7302", "simple": { "limit": 60, "period": 60 } },
-    { "name": "SUBSCRIBE_ALL_LIMIT", "namespace_id": "7303", "simple": { "limit": 30, "period": 60 } }
+    { "name": "SUBSCRIBE_ALL_LIMIT", "namespace_id": "7303", "simple": { "limit": 30, "period": 60 } },
+    { "name": "HIT_ALL_LIMIT", "namespace_id": "7304", "simple": { "limit": 600, "period": 60 } }
   ],
   // The signup gate's Durable Object class, created by v1 and deleted with
   // its stored counts by v2. Applied entries never change; keep both so

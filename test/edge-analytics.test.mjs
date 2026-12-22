@@ -463,6 +463,23 @@ test('/hit: the limiter reads CF-Connecting-IPv6 only beside a pseudo IPv4 addre
   assert.equal((await send({ 'cf-connecting-ip': '203.0.113.9', 'cf-connecting-ipv6': '2001:db8::1' })).key, '203.0.113.9');
 });
 
+test('/hit: the site-wide limit is asked last, on one key for every reader; a refusal or an error is not counted', async () => {
+  for (const [success, stored] of [[true, ['/about/', '/about/']], [false, []], [new Error('binding failed'), []]]) {
+    const all = limiter(success);
+    const c = collector(['/about/'], { HIT_LIMIT: limiter(true), HIT_ALL_LIMIT: all });
+    for (const ip of ['203.0.113.9', '2001:db8:1:2::9']) assert.equal((await c.send(beacon('/about/', { 'cf-connecting-ip': ip }))).status, 204);
+    assert.equal(all.keys.length, 2);
+    assert.equal(new Set(all.keys).size, 1);
+    assert.deepEqual(c.stored(), stored);
+    // a report rejected for another reason does not use it up
+    await c.send(beacon('/missing/'));
+    await c.send(beacon('/about/', { 'user-agent': 'curl/8.7.1' }));
+    c.env.HIT_LIMIT = limiter(false);
+    await c.send(beacon('/about/'));
+    assert.equal(all.keys.length, 2);
+  }
+});
+
 test('a feed read and a download ask the per-reader limit; over it they are served and not counted', async () => {
   const paths = ['/feed.xml', '/resume.pdf'];
   for (const [success, stored] of [[true, paths], [false, []], [new Error('binding failed'), []]]) {

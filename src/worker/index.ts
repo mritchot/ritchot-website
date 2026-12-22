@@ -44,6 +44,8 @@ interface Env {
   SUBSCRIBE_ALL_LIMIT?: RateLimit;
   /** Per reader, keyed by limitKey(), and counted per Cloudflare location. */
   HIT_LIMIT?: RateLimit;
+  /** For every reader of /hit, one fixed key, and counted per Cloudflare location. */
+  HIT_ALL_LIMIT?: RateLimit;
 }
 
 interface Row {
@@ -143,6 +145,9 @@ async function hit(request: Request, url: URL, env: Env, ctx: ExecutionContext):
       browser: browserOf(ua, request.headers.get('sec-ch-ua')),
       country: typeof cf?.country === 'string' ? cf.country : null,
     };
+    // The limit for the whole site comes last, so a rejected report does not
+    // use it up. A refusal or a limiter error rejects the report.
+    if (env.HIT_ALL_LIMIT && !(await env.HIT_ALL_LIMIT.limit({ key: 'site' })).success) return done;
     ctx.waitUntil(write(env.STATS, env.VISITOR_SALT, row, ip, ua ?? ''));
   } catch {
     // Counting never affects the page.
