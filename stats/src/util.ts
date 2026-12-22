@@ -2,14 +2,16 @@ import type { TrailRow, VisitorDay } from './types.ts';
 
 /** Groups stored rows (sorted by ts) into visitor-days that include a page
  *  view and keeps the `limit` that started most recently. Entry details come
- *  from the first row. */
-export function groupVisitors(rows: TrailRow[], limit: number): VisitorDay[] {
+ *  from the first row, except the referrer, which comes from `entries`: the
+ *  visitor-day may have begun before these rows. When `entries` names none, a
+ *  download in the first row gives its own. */
+export function groupVisitors(rows: TrailRow[], limit: number, entries: ReadonlyMap<string, string>): VisitorDay[] {
   const days = new Map<string, VisitorDay>();
   for (const r of rows) {
     const key = `${r.day}|${r.visitor}`;
     let v = days.get(key);
     if (!v) {
-      v = { first: r.ts, country: r.country, browser: r.browser, referrer: r.referrer, steps: [] };
+      v = { first: r.ts, country: r.country, browser: r.browser, referrer: entries.get(key) || (r.kind === 'page' ? null : r.referrer), steps: [] };
       days.set(key, v);
     }
     v.steps.push({ ts: r.ts, kind: r.kind, path: r.path });

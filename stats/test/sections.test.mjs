@@ -156,7 +156,7 @@ test('aggregate: unsorted rows give the same figures and a sorted trail', () => 
   assert.deepEqual(a.site.pages, b.site.pages);
   assert.deepEqual(a.sorted.map((r) => r.ts), [100, 200, 300, 400]);
   assert.deepEqual(b.sorted.map((r) => r.ts), [100, 200, 300, 400]);
-  assert.deepEqual(groupVisitors(b.sorted, 10)[1].steps.map((s) => s.path), ['/', '/about/']);
+  assert.deepEqual(groupVisitors(b.sorted, 10, b.entries)[1].steps.map((s) => s.path), ['/', '/about/']);
   // equal counts rank by path, so the order never depends on the input order
   assert.deepEqual(a.site.pages.map((p) => p.path), ['/', '/about/', '/writing/']);
 });
@@ -266,7 +266,7 @@ test('aggregate: a same-second page comes before a download', () => {
   for (const input of [rows, [...rows].reverse()]) {
     const a = aggregate(input, 'day', 0, () => ['1970-01-01']);
     assert.deepEqual(a.sorted.map((r) => r.kind), ['page', 'doc']);
-    const [v] = groupVisitors(a.sorted, 10);
+    const [v] = groupVisitors(a.sorted, 10, a.entries);
     assert.deepEqual([v.referrer, v.country, v.browser], ['linkedin.com', 'SG', 'Chrome']);
     assert.deepEqual(v.steps.map((s) => s.path), ['/resume/', '/resume.pdf']);
   }
@@ -278,7 +278,7 @@ test('aggregate: of two same-second pages, the one with a referrer is the entry'
   for (const input of [rows, [...rows].reverse()]) {
     const a = aggregate(input, 'day', 0, () => ['1970-01-01']);
     assert.deepEqual(a.course.referrers, [{ name: 'linkedin.com', views: 2, uniques: 1 }]);
-    assert.equal(groupVisitors(a.sorted, 10)[0].referrer, 'linkedin.com');
+    assert.equal(groupVisitors(a.sorted, 10, a.entries)[0].referrer, 'linkedin.com');
   }
 });
 

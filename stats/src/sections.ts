@@ -221,6 +221,9 @@ export interface Aggregate {
   browsers: ReaderRow[];
   /** The rows in time order, for groupVisitors. */
   sorted: TrailRow[];
+  /** Each visitor-day's entry referrer, as `sources` counts it: keyed
+   *  day|visitor, '' for direct. */
+  entries: ReadonlyMap<string, string>;
 }
 
 class Section {
@@ -373,5 +376,6 @@ export function aggregate(
     countries: audienceRows(countries, engaged),
     browsers: audienceRows(browsers, engaged),
     sorted,
+    entries: all.entry,
   };
 }

@@ -142,6 +142,8 @@ test('loadDashboard: a visitor-day that straddles the window keeps its entry ref
     view('2026-12-08', 'a', '2026-12-08T16:31:00Z', `${C}#/module/1/section/2`),
     view('2026-12-08', 'b', '2026-12-08T09:00:00Z', '/', 'google.com'),
     view('2026-12-08', 'b', '2026-12-08T17:00:00Z', '/writing/'),
+    view('2026-12-08', 'c', '2026-12-08T15:50:00Z', '/'),
+    view('2026-12-08', 'c', '2026-12-08T17:30:00Z', '/writing/', 'google.com'),
   ];
   const offset = 8 * 3600;
   const { cur, prev } = periodFor('7', TODAY, NOW, offset);
@@ -150,9 +152,12 @@ test('loadDashboard: a visitor-day that straddles the window keeps its entry ref
   // the window opens at Singapore midnight, 16:00 UTC; the seeds cover the hours before it that UTC day
   assert.deepEqual(seedSql(db).args, [at('2026-12-08T00:00:00Z'), at('2026-12-08T16:00:00Z')]);
   assert.deepEqual(d.course.referrers, [{ name: 'linkedin.com', views: 2, uniques: 1 }]);
-  assert.deepEqual(d.site.referrers, [{ name: 'google.com', views: 1, uniques: 1 }]);
+  assert.deepEqual(d.site.referrers, [{ name: '', views: 1, uniques: 1 }, { name: 'google.com', views: 1, uniques: 1 }]);
+  // the visitor list names the sources that Came from does
+  assert.deepEqual(d.sources.map((s) => s.name).sort(), ['', 'google.com', 'linkedin.com']);
+  assert.deepEqual(d.visitors.map((v) => [v.steps[0].path, v.referrer]), [['/writing/', null], ['/writing/', 'google.com'], [`${C}#/module/1`, 'linkedin.com']]);
   // only the rows inside the window count
-  assert.deepEqual(d.total.page, { views: 3, uniques: 2 });
+  assert.deepEqual(d.total.page, { views: 4, uniques: 3 });
   assert.deepEqual(d.course.pages.map((p) => p.path), [`${C}#/module/1`, `${C}#/module/1/section/2`]);
 });
 

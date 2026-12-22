@@ -226,7 +226,7 @@ export async function loadDashboard(
     crawl: rows<Totals>('crawl')[0] ?? { views: 0, uniques: 0 },
     zoneLabel,
     offsetSec: offset,
-    visitors: groupVisitors(agg.sorted, VISITOR_LIMIT),
+    visitors: groupVisitors(agg.sorted, VISITOR_LIMIT, agg.entries),
     capped,
   };
 }

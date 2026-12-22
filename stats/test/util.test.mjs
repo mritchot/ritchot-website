@@ -107,14 +107,19 @@ test('groupVisitors: rows become visitor-days, newest first, capped', () => {
     row('2026-10-11', 'a', 100, '/', { referrer: 'google.com' }),
     row('2026-10-11', 'b', 150, '/about/'),
     row('2026-10-11', 'a', 200, '/writing/'),
-    row('2026-10-12', 'a', 90000, '/'),
+    row('2026-10-12', 'a', 90000, '/', { referrer: 'x.com' }),
     row('2026-10-12', 'c', 95000, '/resume.pdf', { kind: 'doc' }),
+    row('2026-10-10', 'd', 10, '/resume.pdf', { kind: 'doc', referrer: 'bing.com' }),
+    row('2026-10-10', 'd', 20, '/'),
   ];
-  const days = groupVisitors(rows, 10);
-  assert.deepEqual(days.map((d) => d.first), [90000, 150, 100]);
+  // pages before these rows: b's came from LinkedIn, and a's on the second day had no source
+  const entries = new Map([['2026-10-11|a', 'google.com'], ['2026-10-11|b', 'linkedin.com'], ['2026-10-12|a', ''], ['2026-10-10|d', '']]);
+  const days = groupVisitors(rows, 10, entries);
+  assert.deepEqual(days.map((d) => d.first), [90000, 150, 100, 10]);
   assert.deepEqual(days[2].steps.map((s) => s.path), ['/', '/writing/']);
-  assert.equal(days[2].referrer, 'google.com');
-  assert.equal(groupVisitors(rows, 2).length, 2);
+  // a download that opens a visitor-day gives its source when the first page has none
+  assert.deepEqual(days.map((d) => d.referrer), [null, 'linkedin.com', 'google.com', 'bing.com']);
+  assert.equal(groupVisitors(rows, 2, entries).length, 2);
   // a download with no page view that day is not a visitor
   assert.ok(!days.some((d) => d.steps.every((s) => s.kind === 'doc')));
 });
