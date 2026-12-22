@@ -4,7 +4,7 @@
  * (the format rule, no WebP/AVIF, serves originals from public/),
  * so the dimensions that reserve layout space (CLS 0) are read from the
  * files at build time; `img { height: auto }` then preserves the ratio
- * at every width.
+ * at every width. A file that cannot be read fails the build.
  */
 import { join } from 'node:path';
 import sharp from 'sharp';
@@ -12,16 +12,18 @@ import type { Element, Root, RootContent } from 'hast';
 
 type Parent = Root | Element;
 
-const cache = new Map<string, { width: number; height: number } | null>();
+const cache = new Map<string, { width: number; height: number }>();
 
-async function dimensions(src: string): Promise<{ width: number; height: number } | null> {
+async function dimensions(src: string): Promise<{ width: number; height: number }> {
   let dims = cache.get(src);
   if (dims === undefined) {
     try {
-      const meta = await sharp(join(process.cwd(), 'public', src)).metadata();
-      dims = meta.width && meta.height ? { width: meta.width, height: meta.height } : null;
-    } catch {
-      dims = null;
+      // the file the address names: no query or fragment, escapes decoded
+      const file = decodeURIComponent(src.replace(/[?#].*$/, ''));
+      const { width, height } = await sharp(join(process.cwd(), 'public', file)).metadata();
+      dims = { width, height };
+    } catch (cause) {
+      throw new Error(`rehype-img-dims: cannot read the image public${src}`, { cause });
     }
     cache.set(src, dims);
   }
@@ -37,17 +39,15 @@ export default function rehypeImgDims() {
         if (
           child.tagName === 'img' &&
           typeof child.properties?.src === 'string' &&
-          child.properties.src.startsWith('/') &&
+          /^\/(?!\/)/.test(child.properties.src) &&
           child.properties.width === undefined
         ) {
           const el = child;
           const src = child.properties.src;
           jobs.push(
             dimensions(src).then((dims) => {
-              if (dims) {
-                el.properties.width = dims.width;
-                el.properties.height = dims.height;
-              }
+              el.properties.width = dims.width;
+              el.properties.height = dims.height;
             }),
           );
         }
