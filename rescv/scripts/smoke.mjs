@@ -188,6 +188,17 @@ throws(
   () => parseResume(`${head}\n## Featured Project — One\n\n- a\n\n## Featured Project — Two\n\n- b\n`),
   /^a second "## Featured Project — Two" section/,
 );
+for (const title of [': A Program', ': A Program — A Subtitle', ' —A Program', '']) {
+  throws(
+    `resume: ${JSON.stringify(`## Featured Project${title}`)} refused`,
+    () => parseResume(`${head}\n## Featured Project${title}\n\n- a\n`),
+    /^malformed heading "## Featured Project.*" .* Write it as ## Featured Project — Title\.$/,
+  );
+}
+for (const dash of ['—', '–', '-']) {
+  const { title } = parseResume(`${head}\n## Featured Project ${dash} A Program: A Subtitle\n\n- a\n`).featured;
+  check(`resume: Featured Project title after ${JSON.stringify(dash)} parses`, title === 'A Program: A Subtitle', title);
+}
 // separator references: the six a links line uses, by name or by number
 for (const ref of ['&bull;', '&ndash;', '&mdash;', '&nbsp;', '&amp;', '&#183;', '&#xB7;', '&#x2022;', '&#8212;', '&#38;', '&#000000000183;']) {
   const links = featuredLinks(`[A](https://example.org/a) ${ref} [B](https://example.org/b)`);

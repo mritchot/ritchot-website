@@ -162,7 +162,15 @@ export function parseResume(md) {
               `silently. Keep one Featured Project section.`,
           );
         }
-        const title = t.text.split(/\s+[—–-]\s+/).slice(1).join(' — ').trim();
+        // the PDF prints its own label, so text beside the title would vanish
+        const [label, ...rest] = t.text.trim().split(/\s+[—–-]\s+/);
+        const title = rest.join(' — ').trim();
+        if (!title || !/^featured projects?$/i.test(label)) {
+          throw new Error(
+            `malformed heading "## ${t.text.trim()}" — only the title after a spaced dash prints, and ` +
+              `other text would be dropped from the PDF silently. Write it as ## Featured Project — Title.`,
+          );
+        }
         doc.featured = { title, links: [], bullets: [] };
       }
       continue;
