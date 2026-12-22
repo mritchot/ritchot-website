@@ -11,7 +11,7 @@ export function groupVisitors(rows: TrailRow[], limit: number, entries: Readonly
     const key = `${r.day}|${r.visitor}`;
     let v = days.get(key);
     if (!v) {
-      v = { first: r.ts, country: r.country, browser: r.browser, referrer: entries.get(key) || (r.kind === 'page' ? null : r.referrer), steps: [] };
+      v = { first: r.ts, country: r.country, referrer: entries.get(key) || (r.kind === 'page' ? null : r.referrer), steps: [] };
       days.set(key, v);
     }
     v.steps.push({ ts: r.ts, kind: r.kind, path: r.path });

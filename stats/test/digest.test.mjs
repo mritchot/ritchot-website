@@ -94,14 +94,13 @@ const visitors = [
   {
     first: T1,
     country: 'SG',
-    browser: 'Safari',
     referrer: 'google.com',
     steps: [
       { ts: T1, kind: 'page', path: '/writing/' },
       { ts: T1 + 60, kind: 'page', path: C },
     ],
   },
-  { first: T1 - 3600, country: null, browser: 'Chrome', referrer: null, steps: [{ ts: T1 - 3600, kind: 'page', path: C }] },
+  { first: T1 - 3600, country: null, referrer: null, steps: [{ ts: T1 - 3600, kind: 'page', path: C }] },
 ];
 
 const count = (s, re) => (s.match(re) ?? []).length;
@@ -304,7 +303,7 @@ test('weeklyMail keeps its HTML under Gmail clipping: a full week fits, and long
       course: {
         ...tables('course', C),
         parts: PARTS.map((p, i) => ({ ...p, views: 20 + i, uniques: 10 + i })),
-        modules: [1, 2, 3, 4].map((module) => ({ module, name: 'Evidence', known: 11, cells: Array.from({ length: 11 }, (_, i) => 99 - 8 * i) })),
+        modules: [1, 2, 3, 4].map((module) => ({ module, name: 'Evidence', cells: Array.from({ length: 11 }, (_, i) => 99 - 8 * i) })),
       },
       countries: readers(['US', 'SG', 'GB', 'AU', 'CA', 'DE', 'JP', 'IN', 'FR', 'NL', 'BR', 'KR']),
       sources: readers(Array.from({ length: 12 }, (_, i) => path('r', i, '.example.com'))),
@@ -358,7 +357,6 @@ test('weeklyMail keeps its HTML under Gmail clipping for the longest names visit
     visitors: Array.from({ length: 100 }, (_, i) => ({
       first: T - 60 * i,
       country: 'SG',
-      browser: fill('b', '&', 32),
       referrer: fill(`r${i}`, '&.', 253),
       steps: Array.from({ length: 6 }, (_, j) => ({ ts: T, kind: 'page', path: fill(`/v${i}${j}`, '&/', 512) })),
     })),
@@ -529,9 +527,9 @@ test('weeklyMail shows the top ten rows of a table and counts the rest', () => {
 
 test('weeklyMail shades the module sections as the dashboard does, in both parts', () => {
   const modules = [
-    { module: 1, name: 'Context', known: 3, cells: [8, 5, 3, 1] },
-    { module: 2, name: 'Evidence', known: 2, cells: [0, 2] },
-    { module: 3, name: 'Mechanism', known: 2, cells: [0, 0] },
+    { module: 1, name: 'Context', cells: [8, 5, 3, 1] },
+    { module: 2, name: 'Evidence', cells: [0, 2] },
+    { module: 3, name: 'Mechanism', cells: [0, 0] },
   ];
   const { text, html } = weeklyMail({ ...week, course: { ...week.course, modules } }, SITE, DASH);
   assert.match(text, /Module sections \(visitor-days that opened each section\)\n {4}Module 1 · Context: 8, 5, 3, 1\n {4}Module 2 · Evidence: 0, 2\n/);
@@ -699,12 +697,12 @@ test('mail escapes paths and referrers, which visitors control, in both parts', 
         { name: `moc.elgoog${rlo}x`, views: 1, uniques: 1, engaged: 1 },
       ],
       browsers: [{ name: '<svg onload=x>', views: 1, uniques: 1 }],
-      visitors: [{ first: 0, country: null, browser: '<u>b</u>', referrer: `<s>${rlo}`, steps: [{ ts: 0, kind: 'page', path: evil }] }],
+      visitors: [{ first: 0, country: null, referrer: `<s>${rlo}`, steps: [{ ts: 0, kind: 'page', path: evil }] }],
     },
     SITE,
     DASH,
   );
-  assert.doesNotMatch(html, /<img|<b>|<i>|<svg|<u>|<s>/);
+  assert.doesNotMatch(html, /<img|<b>|<i>|<svg|<s>/);
   assert.match(html, /Unknown · &lt;s&gt;\?/);
   assert.match(text, /\n {4}Unknown · <s>\?\n/);
   assert.match(html, /&lt;img src=x onerror=alert\(1\)&gt;/);
@@ -736,7 +734,7 @@ test('mail links a stored path only when it is a site path: one leading slash, n
     {
       ...week,
       site: { ...week.site, pages: rows, docs: rows },
-      visitors: bad.map((path, i) => ({ first: T1 - 60 * i, country: 'SG', browser: 'Safari', referrer: null, steps: [{ ts: T1, kind: 'page', path }] })),
+      visitors: bad.map((path, i) => ({ first: T1 - 60 * i, country: 'SG', referrer: null, steps: [{ ts: T1, kind: 'page', path }] })),
     },
     SITE,
     DASH,

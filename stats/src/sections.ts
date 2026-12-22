@@ -359,7 +359,6 @@ export function aggregate(
   const modules: ModuleRow[] = MODULES.map((m, i) => ({
     module: i + 1,
     name: m.name,
-    known: m.sections,
     cells: Array.from({ length: m.sections }, (_, s) => cells.get(`${i + 1}|${s + 1}`)?.size ?? 0),
   }));
 

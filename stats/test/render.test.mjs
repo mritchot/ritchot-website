@@ -42,7 +42,6 @@ const dashboard = {
     modules: MODULES.map((m, i) => ({
       module: i + 1,
       name: m.name,
-      known: m.sections,
       cells: Array.from({ length: m.sections }, (_, s) => Math.max(0, 40 - 10 * i - s * 3)),
     })),
   },
@@ -329,13 +328,12 @@ test('every stored field is escaped, in attribute context as well as text', () =
       {
         first: 1789000000,
         country: '<y>',
-        browser: '<z>',
         referrer: '<w>',
         steps: [{ ts: 1789000000, kind: 'page', path: `${C}#/<v>` }],
       },
     ],
   });
-  for (const raw of ['<b>evil</b>', '<img src', '<x>', '<s>', '<d>', '<i>r</i>', '<u>', '<q>', '<y>', '<z>', '<w>', '<v>']) {
+  for (const raw of ['<b>evil</b>', '<img src', '<x>', '<s>', '<d>', '<i>r</i>', '<u>', '<q>', '<y>', '<w>', '<v>']) {
     assert.ok(!html.includes(raw), `raw ${raw} reached the page`);
   }
   assert.match(html, /href="https:\/\/ritchot\.me\/a&#39;b&amp;c&quot;&lt;d&gt;\/"/);
@@ -359,13 +357,12 @@ test('control, line separator and bidi characters in stored names show as "?" on
       docs: [{ path: '/d\u2028e.pdf', views: 1, uniques: 1 }],
     },
     sources: [{ name: `moc.elgoog${rlo}x`, views: 1, uniques: 1, engaged: 1 }],
-    browsers: [{ name: `Chrome${rlo}`, views: 1, uniques: 1 }],
+    browsers: [{ name: 'Chrome\u0007', views: 1, uniques: 1 }],
     countries: [{ name: 'S\nG', views: 1, uniques: 1 }],
     visitors: [
       {
         first: 1789000000,
         country: 'SG',
-        browser: `b\u0007r`,
         referrer: `r${rlo}f`,
         steps: [
           { ts: 1789000000, kind: 'page', path: `/e${rlo}n/` },
@@ -397,11 +394,10 @@ test('the dashboard links a stored path only when it is a site path: one leading
   // a visitor's row and its steps show the name alone
   const list = visitorList(
     [
-      { first: 2, country: 'SG', browser: 'Chrome', referrer: null, steps: [{ ts: 2, kind: 'page', path: 'javascript:alert(1)' }] },
+      { first: 2, country: 'SG', referrer: null, steps: [{ ts: 2, kind: 'page', path: 'javascript:alert(1)' }] },
       {
         first: 1,
         country: 'SG',
-        browser: 'Chrome',
         referrer: null,
         steps: [
           { ts: 1, kind: 'page', path: '//evil.example/x' },
@@ -586,11 +582,10 @@ test('visitorList: one ledger row per visitor-day, pages in order, every field e
       {
         first: 1791700000,
         country: 'SG',
-        browser: 'Safari',
         referrer: 'news.ycombinator.com',
         steps: [step(0, '/writing/a/'), step(2, '/docs/<x>.pdf', 'doc'), step(5, `${C}#/module/1`), step(6, '/about/'), step(7, '/resume/')],
       },
-      { first: 1791690000, country: null, browser: 'Chrome', referrer: null, steps: [step(0, '/'), step(1, '/resume.pdf', 'doc')] },
+      { first: 1791690000, country: null, referrer: null, steps: [step(0, '/'), step(1, '/resume.pdf', 'doc')] },
     ],
     'ritchot.me',
     8 * 3600,
@@ -620,7 +615,7 @@ test('visitorList: one ledger row per visitor-day, pages in order, every field e
 });
 
 test('visitorList: a visitor-day opens to at most 200 steps, then counts the rest', () => {
-  const day = (n) => ({ first: 1791700000, country: 'SG', browser: 'Chrome', referrer: null, steps: Array.from({ length: n }, (_, i) => ({ ts: 1791700000 + i, kind: 'page', path: `/p${i}/` })) });
+  const day = (n) => ({ first: 1791700000, country: 'SG', referrer: null, steps: Array.from({ length: n }, (_, i) => ({ ts: 1791700000 + i, kind: 'page', path: `/p${i}/` })) });
   const html = visitorList([day(215)], 'ritchot.me', 0, false);
   assert.match(html, /<span class="count label">and 211 more<\/span>/);
   assert.equal(count(html, /<li><time>/g), 200);
@@ -630,7 +625,7 @@ test('visitorList: a visitor-day opens to at most 200 steps, then counts the res
 });
 
 test('visitorList: the first 8 show, the rest of the latest 100 fold', () => {
-  const v = (i) => ({ first: 1791700000 - i * 60, country: 'SG', browser: 'Chrome', referrer: null, steps: [{ ts: 1791700000 - i * 60, kind: 'page', path: `${C}#/pre-assessment` }] });
+  const v = (i) => ({ first: 1791700000 - i * 60, country: 'SG', referrer: null, steps: [{ ts: 1791700000 - i * 60, kind: 'page', path: `${C}#/pre-assessment` }] });
   const html = visitorList(Array.from({ length: 100 }, (_, i) => v(i)), 'ritchot.me', 0, false);
   const [shown, folded] = html.split('<details class="more">');
   assert.equal(count(shown, /<li class="vrow one span">/g), 8);

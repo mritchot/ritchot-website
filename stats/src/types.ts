@@ -54,12 +54,10 @@ export interface PartRow extends Totals {
   group: 'course' | 'decision' | 'other';
 }
 
-/** Visitor-days per section of one module. `cells[i]` is section i + 1;
- *  `known` is the number of sections the course has. */
+/** Visitor-days per section of one module. `cells[i]` is section i + 1. */
 export interface ModuleRow {
   module: number;
   name: string;
-  known: number;
   cells: number[];
 }
 
@@ -119,7 +117,6 @@ export interface TrailRow {
 export interface VisitorDay {
   first: number;
   country: string | null;
-  browser: string;
   referrer: string | null;
   steps: { ts: number; kind: string; path: string }[];
 }

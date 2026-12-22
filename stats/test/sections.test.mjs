@@ -259,14 +259,14 @@ test('aggregate: the course takes its own entry referrer, and the site the first
 test('aggregate: a same-second page comes before a download', () => {
   // D1 returns download rows before page rows from the (kind, ts) index
   const rows = [
-    row('2026-12-14', 'a', 100, '/resume.pdf', { kind: 'doc', country: 'US', browser: 'Firefox' }),
+    row('2026-12-14', 'a', 100, '/resume.pdf', { kind: 'doc', country: 'US' }),
     row('2026-12-14', 'a', 100, '/resume/', { referrer: 'linkedin.com' }),
   ];
   for (const input of [rows, [...rows].reverse()]) {
     const a = aggregate(input, 'day', 0, () => ['1970-01-01']);
     assert.deepEqual(a.sorted.map((r) => r.kind), ['page', 'doc']);
     const [v] = groupVisitors(a.sorted, 10, a.entries);
-    assert.deepEqual([v.referrer, v.country, v.browser], ['linkedin.com', 'SG', 'Chrome']);
+    assert.deepEqual([v.referrer, v.country], ['linkedin.com', 'SG']);
     assert.deepEqual(v.steps.map((s) => s.path), ['/resume/', '/resume.pdf']);
   }
 });
