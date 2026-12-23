@@ -122,10 +122,10 @@ test('missing key: answers 503 fallback and never calls Buttondown', async () =>
   assert.equal(bd.calls.length, 0);
 });
 
-test('limiter: a refusal answers 429 limited, keyed by the reader IP, before Buttondown', async () => {
+test('limiter: a refusal sends the reader to Buttondown\'s page, keyed by the reader IP, before Buttondown', async () => {
   const bd = buttondown();
   const lim = limiter(false);
-  assert.deepEqual(await answer(await handleSubscribe(post(), { ...ENV, SUBSCRIBE_LIMIT: lim }, bd.deps)), { status: 429, result: 'limited' });
+  assert.deepEqual(await answer(await handleSubscribe(post(), { ...ENV, SUBSCRIBE_LIMIT: lim }, bd.deps)), { status: 503, result: 'fallback' });
   assert.deepEqual(lim.keys, [IP]);
   assert.equal(bd.calls.length, 0);
 });
@@ -158,7 +158,7 @@ test('site-wide limiter: one key for every reader, asked after the per-reader li
   // A per-reader refusal answers first; the site-wide limiter is never asked.
   const unasked = limiter(true);
   const res = await handleSubscribe(post(), { ...ENV, SUBSCRIBE_LIMIT: limiter(false), SUBSCRIBE_ALL_LIMIT: unasked }, bd.deps);
-  assert.deepEqual(await answer(res), { status: 429, result: 'limited' });
+  assert.deepEqual(await answer(res), { status: 503, result: 'fallback' });
   assert.deepEqual(unasked.keys, []);
 });
 
@@ -423,6 +423,98 @@ test('Buttondown answers map to ok, invalid, or fallback', async () => {
   }
 });
 
+/** A stand-in for Buttondown that gives each answer in turn. */
+function answers(...list) {
+  const calls = [];
+  return {
+    calls,
+    deps: {
+      async fetch(url, init) {
+        calls.push({ url, init });
+        const [status, body] = list[calls.length - 1];
+        if (status instanceof Error) throw status;
+        return new Response(body === null ? null : JSON.stringify(body), { status });
+      },
+    },
+  };
+}
+const LEFT = { code: 'subscriber_suppressed', detail: 'x', metadata: { subscriber_type: 'unsubscribed' } };
+const ID = 'b047c48b-59ec-4de1-a47d-834c4b9e1832';
+const REMEDY = 'X-Buttondown-Collision-Behavior: ';
+const LISTED = { code: 'email_already_exists', detail: 'x', metadata: { subscriber_id: ID, remedy_header: `${REMEDY}overwrite` } };
+// Buttondown answers "suppressed" once it has deleted the record, and "already
+// exists" with another remedy until then.
+const LEFT_LISTED = { ...LISTED, metadata: { subscriber_id: ID, remedy_header: `${REMEDY}add` } };
+
+test('an address that left the list rejoins unconfirmed, so Buttondown sends a new confirmation email', async () => {
+  for (const refusal of [LEFT, LEFT_LISTED]) {
+    const bd = answers([400, refusal], [201, { id: 'sub_1', type: 'unactivated' }]);
+    assert.deepEqual(await answer(await handleSubscribe(post(), ENV, bd.deps)), { status: 200, result: 'ok' });
+    assert.equal(bd.calls.length, 2);
+    const { url, init } = bd.calls[1];
+    assert.equal(url, 'https://api.buttondown.com/v1/subscribers');
+    assert.equal(init.headers['x-buttondown-collision-behavior'], 'add');
+    // Without the type, Buttondown would skip the confirmation email.
+    assert.deepEqual(JSON.parse(init.body), { email_address: ADDRESS, ip_address: IP, type: 'unactivated' });
+    assert.equal(bd.calls[0].init.headers['x-buttondown-collision-behavior'], undefined);
+  }
+});
+
+test('an address that bounced, complained, or was blocked is not retried', async () => {
+  for (const type of ['undeliverable', 'complained', 'blocked', undefined]) {
+    const bd = answers([400, { ...LEFT, metadata: { subscriber_type: type } }]);
+    assert.deepEqual(await answer(await handleSubscribe(post(), ENV, bd.deps)), { status: 200, result: 'ok' });
+    assert.equal(bd.calls.length, 1);
+  }
+});
+
+test('an address already on the list gets the confirmation reminder, once an hour', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-23T10:05:00Z') });
+  const ask = async () => {
+    const bd = answers([400, LISTED], [200, null]);
+    assert.deepEqual(await answer(await handleSubscribe(post(), ENV, bd.deps)), { status: 200, result: 'ok' });
+    assert.equal(bd.calls.length, 2);
+    assert.equal(bd.calls[1].url, `https://api.buttondown.com/v1/subscribers/${LISTED.metadata.subscriber_id}/send-reminder`);
+    assert.equal(bd.calls[1].init.method, 'POST');
+    return bd.calls[1].init.headers['x-idempotency-key'];
+  };
+  const first = await ask();
+  assert.ok(first.includes(LISTED.metadata.subscriber_id));
+  t.mock.timers.setTime(Date.parse('2026-12-23T10:59:59Z'));
+  assert.equal(await ask(), first);
+  t.mock.timers.setTime(Date.parse('2026-12-23T11:00:00Z'));
+  assert.notEqual(await ask(), first);
+
+  // An id that is not a plain id never reaches the URL.
+  const odd = answers([400, { ...LISTED, metadata: { subscriber_id: '../newsletters' } }]);
+  assert.equal((await answer(await handleSubscribe(post(), ENV, odd.deps))).result, 'ok');
+  assert.equal(odd.calls.length, 1);
+});
+
+test('a second call that fails sends the reader to Buttondown\'s page', async () => {
+  for (const first of [LEFT, LISTED]) {
+    for (const second of [[500, { detail: 'oops' }], [400, { code: 'subscriber_blocked', detail: 'x' }], [new TypeError('fetch failed')]]) {
+      const bd = answers([400, first], second);
+      assert.deepEqual(await answer(await handleSubscribe(post(), ENV, bd.deps)), { status: 503, result: 'fallback' });
+    }
+  }
+  // Two reminders at once: Buttondown sends the first one.
+  const busy = answers([400, LISTED], [409, { code: 'idempotency_key_in_use', detail: 'x' }]);
+  assert.equal((await answer(await handleSubscribe(post(), ENV, busy.deps))).result, 'ok');
+});
+
+test('a second call still open at the answer time answers "ok", as a new address does', async () => {
+  const calls = answers([400, LEFT], [201, { type: 'unactivated' }]);
+  const slow = { answerMs: 100, fetch: async (...args) => {
+    const res = await calls.deps.fetch(...args);
+    if (calls.calls.length === 2) await new Promise((r) => setTimeout(r, 200));
+    return res;
+  } };
+  const jobs = [];
+  assert.equal((await answer(await handleSubscribe(post(), ENV, slow, jobs))).result, 'ok');
+  assert.equal(await jobs[0], 'ok');
+});
+
 test('a collision answers exactly as a new address does, created or refused at the daily cap: status, headers, and body', async () => {
   const ask = async (status, body) => {
     const res = await handleSubscribe(post(), ENV, buttondown(status, body).deps);
@@ -497,7 +589,7 @@ test('the address never reaches console output or a response body', async () => 
   for (const line of lines) {
     assert.match(
       line,
-      /^subscribe: Buttondown (answered \d{3} in \d+ ms|answered 400 without a code|did not answer, \d+ ms|created a subscriber of type [a-z_]+, not unactivated)$/,
+      /^subscribe: Buttondown (answered \d{3}( [a-z_]+)? in \d+ ms|answered 400 without a code|did not answer, \d+ ms|created a subscriber of type [a-z_]+, not unactivated)$/,
     );
   }
 });
