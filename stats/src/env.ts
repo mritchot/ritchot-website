@@ -1,4 +1,6 @@
-export interface Env {
+import type { NewsletterEnv } from './newsletter.ts';
+
+export interface Env extends NewsletterEnv {
   STATS: D1Database;
   EMAIL: SendEmail;
   SITE_HOST: string;

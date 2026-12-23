@@ -100,6 +100,20 @@ export interface Dashboard {
   capped: boolean;
 }
 
+/** The newsletter's figures from Buttondown. Joined counts readers who started
+ *  to get the newsletter in the period, left those who stopped. */
+export interface Newsletter {
+  /** Readers who get the newsletter now, whatever the period. */
+  active: number;
+  /** Signups not yet confirmed by email, now. */
+  unconfirmed: number;
+  joined: number;
+  left: number;
+  prev: { joined: number; left: number } | null;
+  /** Unix second from which joins and departures count, or null for all. */
+  since: number | null;
+}
+
 /** One page view or download in a visitor's day, as stored. */
 export interface TrailRow {
   day: string;

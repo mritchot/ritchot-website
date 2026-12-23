@@ -66,8 +66,9 @@ const dashboard = {
 
 // 2026-09-07 21:04 in Singapore
 const NOW = Date.parse('2026-09-07T13:04:00Z') / 1000;
-const render = (d, range = '7', tz = 'local') =>
-  renderDashboard(d, range, 'ritchot.me', '2026-09-07', tz, 'Singapore (UTC+08:00)', NOW);
+const newsletter = { active: 1234, unconfirmed: 2, joined: 9, left: 3, prev: { joined: 6, left: 3 }, since: Date.parse('2026-08-31T16:00:00Z') / 1000 };
+const render = (d, range = '7', tz = 'local', n = newsletter) =>
+  renderDashboard(d, range, 'ritchot.me', '2026-09-07', tz, 'Singapore (UTC+08:00)', NOW, n);
 
 /** The CSP is style-src 'self' and script-src 'self': nothing inline, ever. */
 const assertCspClean = (html) => {
@@ -218,7 +219,7 @@ test('sections: ids in reading order, seven contents links in the rail and inlin
   assert.match(html, /<summary class="label">Contents<\/summary>/);
   assert.match(html, /<h2 id="course-h">AI literacy course<\/h2><p class="note label"><span>\/courses\/ai-literacy\/<\/span><\/p>/);
   // the last three sections fold behind a line that sums them up
-  for (const [id, summary] of [['course', '30 visitors, 40 views'], ['more', '1 browser, 3 downloads'], ['counting', 'How visitors are counted']]) {
+  for (const [id, summary] of [['course', '30 visitors, 40 views'], ['more', '1 browser, 3 downloads'], ['counting', 'How these figures are counted']]) {
     assert.ok(part(html, id).includes(`<details class="more"><summary class="label">${summary}</summary>`), id);
   }
   assert.match(html, /<dt>All time, since Aug 1<\/dt><dd><span>700 total visitors<\/span><span>1,000 views<\/span><\/dd>/);
@@ -501,6 +502,7 @@ test('all time: month buckets, no prior-period delta, open-ended span', () => {
     },
     'all',
     'utc',
+    { ...newsletter, prev: null },
   );
   assert.doesNotMatch(html, /vs prior period/);
   assert.match(html, /aria-current="page">All time/);
@@ -641,4 +643,28 @@ test('visitorList: the first 8 show, the rest of the latest 100 fold', () => {
   assert.match(shown, /<time datetime="2026-10-11T06:26Z">06:26<\/time>/);
   assert.match(shown, /<p class="v-body"><a href="https:\/\/ritchot\.me\/courses\/ai-literacy\/#\/pre-assessment">Pre-assessment<\/a><\/p>/);
   assertCspClean(renderDashboard({ ...dashboard, visitors: [v(0)] }, '7', 'ritchot.me', '2026-09-07', 'local', 'Singapore (UTC+08:00)', NOW));
+});
+
+test('the overview shows the newsletter under the visitors, before the chart', () => {
+  const html = part(render(dashboard), 'overview');
+  assert.match(html, /Newsletter subscribers<\/p><p class="n">1,234<\/p><p class="d label">active now&nbsp;· <span class="nw">2 unconfirmed<\/span>/);
+  assert.match(html, /New subscribers<\/p><p class="n">9<\/p><p class="d label">\+50% /);
+  assert.match(html, /Subscribers lost<\/p><p class="n">3<\/p><p class="d label">0% /);
+  assert.ok(html.indexOf('>Views<') < html.indexOf('Newsletter subscribers'));
+  assert.ok(html.indexOf('Subscribers lost') < html.indexOf('class="trend"'));
+  assert.match(part(render(dashboard), 'counting'), /New and lost subscribers count from Sep 1\./);
+});
+
+test('the newsletter figures drop what does not apply', () => {
+  const all = part(render(dashboard, 'all', 'local', { ...newsletter, unconfirmed: 0, prev: null, since: null }), 'overview');
+  assert.match(all, /<p class="d label">active now<\/p>/);
+  assert.match(all, /New subscribers<\/p><p class="n">9<\/p><p class="d label"><\/p>/);
+  assert.doesNotMatch(part(render(dashboard, '7', 'local', { ...newsletter, since: null }), 'counting'), /count from/);
+});
+
+test('without an answer from Buttondown the overview says so and keeps the visitors', () => {
+  const html = part(render(dashboard, '7', 'local', null), 'overview');
+  assert.match(html, /Newsletter subscribers<\/p><p class="n">–<\/p><p class="d label">no answer from Buttondown<\/p>/);
+  assert.doesNotMatch(html, /New subscribers|Subscribers lost/);
+  assert.match(html, /Total visitors/);
 });

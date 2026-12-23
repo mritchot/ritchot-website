@@ -1495,6 +1495,13 @@ body > footer .rights {
   }
 }
 
+/* a second row of figures, below the first */
+@media print, screen and (min-width: 47.5em) {
+  .fig:nth-child(n + 4) .k {
+    padding-block-start: 1.1rem;
+  }
+}
+
 /* each figure on its own row: numeral, then its label over its detail */
 @media screen and (max-width: 47.49em) {
   .figs {

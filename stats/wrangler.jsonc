@@ -33,7 +33,11 @@
     // Spike alert: a page needs at least SPIKE_MIN views in the last clock
     // hour and SPIKE_FACTOR times its trailing 7-day hourly mean.
     "SPIKE_MIN": "20",
-    "SPIKE_FACTOR": "5"
+    "SPIKE_FACTOR": "5",
+    // New and lost newsletter subscribers count from here, after the signup
+    // tests. The newsletter figures also need the BUTTONDOWN_API_KEY secret
+    // (`wrangler secret put`), a key with read access to subscribers only.
+    "NEWSLETTER_SINCE": "2026-12-23T03:30:30Z"
   },
   "d1_databases": [
     {

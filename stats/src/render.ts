@@ -4,6 +4,7 @@ import type {
   Dashboard,
   ModuleRow,
   NameRow,
+  Newsletter,
   PartRow,
   PathRow,
   Point,
@@ -299,6 +300,23 @@ const viewsFig = (page: Totals, prev: Totals | null): string => fig('Views', fmt
 
 const figs = (...items: string[]): string => `<div class="figs">${items.join('')}</div>`;
 
+/** The newsletter's figures: who gets it now, whatever the range, then who
+ *  joined and left in the period. */
+const newsletterFigs = (n: Newsletter | null): string[] =>
+  n
+    ? [
+        fig('Newsletter subscribers', fmt(n.active), ['active now', ...(n.unconfirmed ? [nw(`${fmt(n.unconfirmed)} unconfirmed`)] : [])].join('&nbsp;· ')),
+        fig('New subscribers', fmt(n.joined), change(n.joined, n.prev?.joined).join('')),
+        fig('Subscribers lost', fmt(n.left), change(n.left, n.prev?.left).join('')),
+      ]
+    : [fig('Newsletter subscribers', '–', 'no answer from Buttondown')];
+
+/** How the newsletter is counted, for the Counting section. */
+const newsletterNote = (n: Newsletter | null, offsetSec: number): string =>
+  'Newsletter figures come from Buttondown when the page loads. Active subscribers are the readers who get the newsletter now. ' +
+  'A subscriber is new on confirming the address, and lost on unsubscribing or when Buttondown stops sending to it.' +
+  (n?.since ? ` New and lost subscribers count from ${shortDate(dayInZone(new Date(n.since * 1000), offsetSec))}.` : '');
+
 function peak(points: readonly Point[], unit: Unit): string {
   let best: Point | null = null;
   for (const p of points) if (p.uniques > (best?.uniques ?? 0)) best = p;
@@ -530,6 +548,7 @@ export function renderDashboard(
   tz: Tz,
   localLabel: string,
   nowSec: number,
+  newsletter: Newsletter | null,
 ): string {
   const ranges: [RangeKey, string][] = [
     ['24h', '24 hours'],
@@ -596,6 +615,7 @@ export function renderDashboard(
         visitorsFig(t.page, t.prev, t.allTime.firstDay, c),
         fig('Read past the homepage', fmt(d.engaged), nw(`${pctOf(d.engaged, t.page.uniques)} of visitors`)),
         viewsFig(t.page, t.prev),
+        ...newsletterFigs(newsletter),
       ) + trend(t.series, overviewChart, 'ai', d.unit),
       note(overviewNote),
     ),
@@ -668,9 +688,9 @@ export function renderDashboard(
     'Counting',
     '',
     disclosed(
-      'How visitors are counted',
+      'How these figures are counted',
       block(
-        `<div class="counting">${countingNotes(d)
+        `<div class="counting">${[...countingNotes(d), newsletterNote(newsletter, d.offsetSec)]
           .map((p) => `<p>${esc(p)}</p>`)
           .join('')}</div>`,
       ),

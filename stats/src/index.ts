@@ -5,6 +5,7 @@
 import { ownVisitCookie, verifyAccess } from './access.ts';
 import { runCron } from './cron.ts';
 import type { Env } from './env.ts';
+import { loadNewsletter } from './newsletter.ts';
 import { loadDashboard, periodFor } from './queries.ts';
 import { renderDashboard, type Tz } from './render.ts';
 import type { RangeKey } from './types.ts';
@@ -37,16 +38,19 @@ export default {
     const today = dayInZone(now, offset);
     const nowSec = Math.floor(now.valueOf() / 1000);
     const { cur, prev } = periodFor(range, today, nowSec, offset);
-    const dash = await loadDashboard(
-      env.STATS,
-      cur,
-      prev,
-      range === 'all' ? 'month' : range === '24h' ? 'hour' : 'day',
-      today,
-      offset,
-      tz === 'utc' ? 'UTC' : localLabel,
-    );
-    return new Response(renderDashboard(dash, range, env.SITE_HOST, today, tz, localLabel, nowSec), {
+    const [dash, newsletter] = await Promise.all([
+      loadDashboard(
+        env.STATS,
+        cur,
+        prev,
+        range === 'all' ? 'month' : range === '24h' ? 'hour' : 'day',
+        today,
+        offset,
+        tz === 'utc' ? 'UTC' : localLabel,
+      ),
+      loadNewsletter(env, cur, prev, offset),
+    ]);
+    return new Response(renderDashboard(dash, range, env.SITE_HOST, today, tz, localLabel, nowSec, newsletter), {
       headers: { ...HEADERS, 'content-type': 'text/html; charset=utf-8', 'set-cookie': ownVisitCookie(env.SITE_HOST) },
     });
   },

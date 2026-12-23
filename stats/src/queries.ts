@@ -52,7 +52,7 @@ type Arg = string | number;
 
 /** Day windows become timestamp windows in the display zone, so the
  *  (kind, ts) index serves every zone the same way. */
-function bounds(p: Period, offset: number): [number | null, number | null] {
+export function bounds(p: Period, offset: number): [number | null, number | null] {
   return [
     p.start ?? (p.since ? dayStartTs(p.since, offset) : null),
     p.end ?? (p.until ? dayStartTs(p.until, offset) : null),
