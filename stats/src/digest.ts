@@ -223,7 +223,9 @@ const sz = (k: Key): string => decl(k, 0);
 const FOOT_GAP = 17;
 
 /** The two wider steps of the scale. From 481px the module column shows its
- *  heading, and from 760px the module names in full and the zone beside the range. From 1024px the masthead and footer join into one row each (w-r
+ *  heading, and from 760px the module names in full, and a note's value (w-n)
+ *  holds one line, since Gmail's column is narrower than the window these
+ *  queries read. From 1024px the masthead and footer join into one row each (w-r
  *  cells, w-ra aligned right, the footer's w-a table at its own width), and
  *  the footer's copyright and link take the hairline between them (w-p,
  *  w-h), with the dashboard's spacing for that layout. All as on the
@@ -235,7 +237,7 @@ const WIDE_CSS = [
     ...(Object.keys(SCALE) as Key[]).map((k) => `.t-${k}{${decl(k, band, '!important')}}`),
     ...(band === 1
       ? ['.w-c{display:inline!important}']
-      : ['.w-l{display:inline!important}', '.w-s{display:none!important}']),
+      : ['.w-l{display:inline!important}', '.w-s{display:none!important}', '.w-n{white-space:nowrap!important}']),
     '}',
   ]),
   '@media (min-width: 1024px){',
@@ -595,7 +597,7 @@ function notesHtml(items: readonly NoteItem[]): string {
     if (!it) return '<td class="stk stz" width="33%" style="padding:0"></td>';
     return `<td${cl('stk', at === last ? 'stz' : '')} width="33%" valign="top" style="padding:0 ${j < 2 ? 21 : 0}px ${at < lastRow ? 12 : 0}px 0">${esc(
       it[0],
-    )}<br>${it[1].map((l) => `<span class="ink" style="color:${LIGHT.ink}">${esc(l)}</span>`).join('<br>')}</td>`;
+    )}<br>${it[1].map((l) => `<span class="ink w-n" style="color:${LIGHT.ink}">${esc(l)}</span>`).join('<br>')}</td>`;
   };
   const rows: string[] = [];
   for (let i = 0; i < items.length; i += 3) rows.push(`<tr>${[0, 1, 2].map((j) => cell(i + j, j)).join('')}</tr>`);
@@ -858,9 +860,10 @@ function buildWeekly(d: Dashboard, site: string, dashboard: string, now: Date, f
     `<h1 class="ink t-h1 t-top" style="margin:0;${sz('top')};${H1}">Stats</h1>`,
     label(esc(asOf), '7px 0 0'),
     // the zone links open the dashboard in that zone, where the dashboard
-    // switches its own; below 760px they take a line under the range
+    // switches its own; they take a line under the range at every width,
+    // because a media query reads Gmail's window and not its narrower column
     label(
-      `<span class="ink" style="color:${LIGHT.ink}">${esc(range)}</span><span class="w-l" style="display:none;mso-hide:all"> · </span><br class="w-s">Days in ` +
+      `<span class="ink" style="color:${LIGHT.ink}">${esc(range)}</span><br>Days in ` +
         `<a class="ink" href="${esc(`${dashboard}/?r=7&tz=local`)}" style="color:${LIGHT.ink};text-decoration:underline;white-space:nowrap">${esc(
           d.zoneLabel,
         )}</a> ` +

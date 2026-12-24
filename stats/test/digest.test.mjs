@@ -183,11 +183,15 @@ test('weeklyMail HTML carries the figures of the text part, all but the per-day 
   const { html, text } = weeklyMail(week, SITE, DASH, NOW);
   assert.match(html, /^<!doctype html>/);
   assert.match(html, /<h1[^>]*>Stats<\/h1>\n<p[^>]*>As of Sep 10, 08:15<\/p>/);
-  // the zone links open the dashboard in local time or UTC, as its own do
+  // the zone links open the dashboard in local time or UTC, as its own do,
+  // on their own line at every width
   assert.match(
     html,
-    />7 days, Sep 3 to Sep 9<\/span><span class="w-l" style="display:none;mso-hide:all"> · <\/span><br class="w-s">Days in <a class="ink" href="https:\/\/stats\.ritchot\.me\/\?r=7&amp;tz=local"[^>]*text-decoration:underline[^>]*>Singapore \(UTC\+08:00\)<\/a> <a class="soft" href="https:\/\/stats\.ritchot\.me\/\?r=7&amp;tz=utc"[^>]*>UTC<\/a>/,
+    />7 days, Sep 3 to Sep 9<\/span><br>Days in <a class="ink" href="https:\/\/stats\.ritchot\.me\/\?r=7&amp;tz=local"[^>]*text-decoration:underline[^>]*>Singapore \(UTC\+08:00\)<\/a> <a class="soft" href="https:\/\/stats\.ritchot\.me\/\?r=7&amp;tz=utc"[^>]*>UTC<\/a>/,
   );
+  // Gmail's column is narrower than its window, so a note's value holds one line
+  assert.match(html, /\n@media \(min-width: 760px\)\{\n[^}]*\}[\s\S]*?\n\.w-n\{white-space:nowrap!important\}\n\}/);
+  assert.match(html, /<span class="ink w-n" style="color:#1e1c19">5 of 25 visitor-days<\/span>/);
   // the labels head their rows, so a screen reader names each numeral
   for (const [n, name] of [[90, 'Total visitors'], [56, 'Read past the homepage'], [120, 'Views']]) {
     assert.match(html, new RegExp(`<tr><td rowspan="2"[^>]*><span[^>]*>${n}</span></td><th scope="row"[^>]*>${name}</th></tr>\\n<tr><td[^>]* class="t-fd"`), name);
@@ -512,7 +516,7 @@ test('weeklyMail marks empty tables, a missing prior week, and no first day', ()
   assert.doesNotMatch(html, /vs prior/);
   assert.match(text, /\n {2}All time: 0 total visitors, 0 views\n {2}Counting since: No views yet/);
   assert.match(html, />All time<br>/);
-  assert.match(html, />Counting since<br><span class="ink" style="color:#1e1c19">No views yet<\/span>/);
+  assert.match(html, />Counting since<br><span class="ink w-n" style="color:#1e1c19">No views yet<\/span>/);
 });
 
 test('weeklyMail shows the top ten rows of a table and counts the rest', () => {
